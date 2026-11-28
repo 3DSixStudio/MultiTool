@@ -53,6 +53,7 @@ multitool/
   icons.py            icon: icon có sẵn của Maya -> icon Qt -> icon tự vẽ (không dùng emoji)
   widgets.py          _btn, CollapsibleSection, style
   core.py             toàn bộ hàm fn_* (logic)
+  align.py            Auto Align Axis (cần numpy, Maya 2022 tự hỏi cài)
   ui.py               cửa sổ chính
   updater.py          kiểm tra + tải bản mới
 tools/make_manifest.py

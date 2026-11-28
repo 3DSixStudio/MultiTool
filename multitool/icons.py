@@ -46,6 +46,8 @@ _ICON_MAP = {
     "texture":     (["out_file.png"], None, "text:Tx", (200, 220, 240)),
     "delete":      (["smallTrash.png"], "SP_TrashIcon", "text:D", (240, 180, 180)),
     "quad":        (["polyQuad.png"], None, "text:Q", (200, 240, 240)),
+    "align":       (["alignTool.png", "snapAlign.png"], None, "text:Al", (200, 225, 250)),
+    "rot":         (["rotate_M.png"], None, "text:R", (230, 230, 230)),
     "camera":      (["out_camera.png"], None, "text:Cm", (200, 220, 240)),
     "duplicate":   (["out_transform.png"], None, "text:Dp", (210, 240, 210)),
     "export":      (["fileSave.png"], "SP_DialogSaveButton", "text:Ex", (250, 220, 180)),

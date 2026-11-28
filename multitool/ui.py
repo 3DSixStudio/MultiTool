@@ -277,6 +277,48 @@ class MultiToolWindow(QtWidgets.QDialog):
         self.b_quad_merge = btn("Quad && Merge Vertices", (.20, .46, .48), 38,
                                 tooltip="Chuyen luoi ve Quads (30 deg) va gop diem (Merge Vertices 0.01)", icon="quad")
         gl5.addWidget(self.b_quad_merge)
+
+        # Auto Align Axis
+        gl5.addWidget(hline())
+        gl5.addWidget(label("Auto Align Axis - rotate objects back to world axes.\n"
+                            "Tip: select a few flat faces as reference if the result is off.",
+                            italic=True))
+        al_form = QtWidgets.QFormLayout()
+        al_form.setSpacing(5)
+        self.cb_align_mode = QtWidgets.QComboBox()
+        self.cb_align_mode.addItems(["All 3 axes (auto)", "Only around Y (keep tilt)"])
+        self.cb_align_up = QtWidgets.QComboBox()
+        self.cb_align_up.addItems(["Least rotation (nearest)",
+                                   "Largest flat face down",
+                                   "Longest side up (Y)"])
+        self.cb_align_scope = QtWidgets.QComboBox()
+        self.cb_align_scope.addItems(["Each object separately", "Whole selection as one"])
+        al_form.addRow("Rotate :", self.cb_align_mode)
+        al_form.addRow("Up :", self.cb_align_up)
+        al_form.addRow("Scope :", self.cb_align_scope)
+        gl5.addLayout(al_form)
+        self.chk_align_freeze = QtWidgets.QCheckBox("Freeze rotate after aligning (bake into vertices)")
+        self.chk_align_pivot = QtWidgets.QCheckBox("Center pivot")
+        self.chk_align_pivot.setChecked(True)
+        gl5.addWidget(self.chk_align_freeze)
+        gl5.addWidget(self.chk_align_pivot)
+        self.b_align = btn("ALIGN AXIS TO WORLD", (.18, .44, .64), 38,
+                           "Tu tim huong chuan cua object va xoay ve truc world", icon="align")
+        gl5.addWidget(self.b_align)
+
+        gl5.addWidget(label("Quick rotate 90 deg (around bounding box center):", italic=True))
+        rot_grid = QtWidgets.QGridLayout()
+        rot_grid.setSpacing(4)
+        self.rot_btns = []
+        for col, ax in enumerate("xyz"):
+            rgb = {"x": (.50, .26, .26), "y": (.26, .46, .28), "z": (.26, .34, .54)}[ax]
+            for row, deg in enumerate((90, -90)):
+                b = btn("%s %+d" % (ax.upper(), deg), rgb, 26, icon="rot")
+                rot_grid.addWidget(b, row, col)
+                self.rot_btns.append((b, ax, deg))
+        gl5.addLayout(rot_grid)
+        self.lbl_align = label("", color="#9fc59f")
+        gl5.addWidget(self.lbl_align)
         lay.addWidget(g5)
 
         lay.addStretch()
@@ -416,6 +458,9 @@ class MultiToolWindow(QtWidgets.QDialog):
             b.clicked.connect(lambda _=False, d=d: C.fn_select_faces_by_normal(d, self.angle_spin.value()))
         self.b_del_faces.clicked.connect(C.fn_delete_selected_faces)
         self.b_quad_merge.clicked.connect(lambda: C.fn_clean_quad_and_merge())
+        self.b_align.clicked.connect(self._do_align)
+        for b, ax, deg in self.rot_btns:
+            b.clicked.connect(lambda _=False, ax=ax, deg=deg: self._do_rot90(ax, deg))
         # Materials
         self.b_refresh.clicked.connect(self._refresh_mat_info)
         self.b_copy_hex.clicked.connect(C.fn_copy_hex_palette)
@@ -527,6 +572,22 @@ class MultiToolWindow(QtWidgets.QDialog):
                 self.f_end_key.setText(str(int(float(new_end))))
             except ValueError:
                 pass
+
+    # -- AUTO ALIGN AXIS --------------------------------------
+    def _do_align(self):
+        from . import align
+        rep = align.run_align(
+            mode=["auto", "yaw"][self.cb_align_mode.currentIndex()],
+            up=["nearest", "flat_down", "longest_y"][self.cb_align_up.currentIndex()],
+            per_object=self.cb_align_scope.currentIndex() == 0,
+            freeze=self.chk_align_freeze.isChecked(),
+            center_pivot=self.chk_align_pivot.isChecked())
+        if rep:
+            self.lbl_align.setText("\n".join(rep[:12]) + ("\n..." if len(rep) > 12 else ""))
+
+    def _do_rot90(self, axis, deg):
+        from . import align
+        align.run_rot90(axis, deg, freeze=self.chk_align_freeze.isChecked())
 
     def _do_rename(self):
         C.fn_rename(self.f_prefix.text().strip(), self.f_name.text().strip(),

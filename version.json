@@ -1,8 +1,9 @@
 {
-  "version": "2.0.0",
-  "changelog": "Ban dau: auto-update qua GitHub, cai 1 lenh, icon hien thi tren Maya 2022",
+  "version": "2.1.0",
+  "changelog": "Them Auto Align Axis vao phan Clean Map",
   "files": [
     "multitool/__init__.py",
+    "multitool/align.py",
     "multitool/config.py",
     "multitool/core.py",
     "multitool/icons.py",
