@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Widget UI dung chung (dark theme)."""
 from .qt import QtWidgets, QtCore, QtGui, Qt, frame_shape
-from . import icons
+from . import icons, prefs
 
 ICON_SIZE = QtCore.QSize(16, 16)
 
@@ -37,8 +37,11 @@ def btn(label, rgb_float=None, height=28, tooltip="", icon=None):
 class CollapsibleSection(QtWidgets.QWidget):
     """Section accordion: nhan vao header de thu gon / mo ra."""
 
-    def __init__(self, title, bg=(45, 45, 45), collapsed=True, icon=None, parent=None):
+    def __init__(self, title, bg=(45, 45, 45), collapsed=True, icon=None, key=None, parent=None):
         super(CollapsibleSection, self).__init__(parent)
+        self._key = ("sec_" + key) if key else None
+        if self._key:                       # nho trang thai dong/mo
+            collapsed = not prefs.get_int(self._key, 0 if collapsed else 1)
         main_lay = QtWidgets.QVBoxLayout(self)
         main_lay.setContentsMargins(0, 2, 0, 2)
         main_lay.setSpacing(0)
@@ -51,7 +54,7 @@ class CollapsibleSection(QtWidgets.QWidget):
         self.toggle_btn.setStyleSheet("""
             QPushButton {
                 text-align: left; font-weight: bold; font-size: 11px;
-                padding: 6px 8px; background-color: #383838; color: #e0e0e0;
+                padding: 6px 6px; background-color: #383838; color: #e0e0e0;
                 border: 1px solid #4e4e4e; border-radius: 4px;
             }
             QPushButton:hover   { background-color: #464646; color: #ffffff; }
@@ -98,8 +101,13 @@ class CollapsibleSection(QtWidgets.QWidget):
         self.content_lay.setSpacing(6)
         main_lay.addWidget(self.content_widget)
         self._on_toggle(not collapsed)
+        sp = QtWidgets.QSizePolicy
+        pol = getattr(sp, "Policy", sp)
+        self.setSizePolicy(pol.Preferred, pol.Maximum)   # khong gian thua de cho stretch
 
     def _on_toggle(self, checked):
+        if self._key:
+            prefs.set_int(self._key, 1 if checked else 0)
         self.content_widget.setVisible(checked)
         self._arrow.setPixmap(icons.get("expanded" if checked else "collapsed").pixmap(12, 12))
         self._title.setStyleSheet(
@@ -107,9 +115,9 @@ class CollapsibleSection(QtWidgets.QWidget):
             % ("#8ab4f8" if checked else "#e0e0e0"))
 
 
-def section(title, bg=(45, 45, 45), collapsed=True, icon=None):
-    """Tra ve (CollapsibleSection, layout ben trong)."""
-    sec = CollapsibleSection(title, bg=bg, collapsed=collapsed, icon=icon)
+def section(title, bg=(45, 45, 45), collapsed=True, icon=None, key=None):
+    """Tra ve (CollapsibleSection, layout ben trong). key -> nho trang thai dong/mo."""
+    sec = CollapsibleSection(title, bg=bg, collapsed=collapsed, icon=icon, key=key)
     return sec, sec.content_lay
 
 
@@ -147,7 +155,7 @@ GLOBAL_STYLE = """
 QDialog, QWidget { background-color: #2b2b2b; color: #e0e0e0; font-size: 11px; }
 QTabWidget::pane { border: 1px solid #555; background: #2b2b2b; }
 QTabBar::tab {
-    background: #3a3a3a; color: #bbb; padding: 6px 7px;
+    background: #3a3a3a; color: #bbb; padding: 6px 6px;
     border-top-left-radius: 4px; border-top-right-radius: 4px; font-weight: bold;
 }
 QTabBar::tab:selected { background: #4a6fa5; color: white; }

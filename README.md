@@ -1,6 +1,6 @@
 # MultiTool Ultimate (Maya 2022 – 2026)
 
-Tool Maya gom 3 tab: **Modeling**, **Render / SCS**, **Anim**. Tool chạy được trên PySide2 (Maya 2022–2024) và PySide6 (Maya 2025–2026), và tự cập nhật từ GitHub.
+Tool Maya gồm 5 tab: **Model**, **Material**, **Rename**, **Render**, **Anim**. Tool chạy được trên PySide2 (Maya 2022–2024) và PySide6 (Maya 2025–2026), và tự cập nhật từ GitHub.
 
 ## Cài đặt (chỉ 1 lệnh)
 
@@ -54,7 +54,8 @@ multitool/
   widgets.py          _btn, CollapsibleSection, style
   core.py             toàn bộ hàm fn_* (logic)
   align.py            Auto Align Axis (cần numpy, Maya 2022 tự hỏi cài)
-  ui.py               cửa sổ chính
+  prefs.py            nhớ tab / section đóng mở / kích thước cửa sổ
+  ui.py               cửa sổ chính (5 tab: Model, Material, Rename, Render, Anim)
   updater.py          kiểm tra + tải bản mới
 tools/make_manifest.py
 ```

@@ -1,12 +1,13 @@
 {
-  "version": "2.2.0",
-  "changelog": "Rename thanh tab rieng; Auto-Rename Materials chuyen sang tab Rename",
+  "version": "2.3.0",
+  "changelog": "Sap xep lai bo cuc: 5 tab Model/Material/Rename/Render/Anim, mau thong nhat, nho trang thai UI",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
     "multitool/config.py",
     "multitool/core.py",
     "multitool/icons.py",
+    "multitool/prefs.py",
     "multitool/qt.py",
     "multitool/ui.py",
     "multitool/updater.py",
