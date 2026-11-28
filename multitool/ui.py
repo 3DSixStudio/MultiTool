@@ -16,7 +16,7 @@ class MultiToolWindow(QtWidgets.QDialog):
         super(MultiToolWindow, self).__init__(parent or maya_main_window())
         self.setObjectName(WINDOW_ID)
         self.setWindowTitle("%s  |  v%s" % (config.APP_NAME, config.local_version()))
-        self.setMinimumWidth(380)
+        self.setMinimumWidth(400)
         self.resize(400, 720)
         self.setWindowFlags(self.windowFlags() | Qt.Tool)
         self.setAttribute(Qt.WA_DeleteOnClose, True)
@@ -89,8 +89,10 @@ class MultiToolWindow(QtWidgets.QDialog):
         root.addWidget(self.upd_bar)
 
         self.tabs = QtWidgets.QTabWidget()
-        self.tabs.setIconSize(QtCore.QSize(16, 16))
+        self.tabs.setIconSize(QtCore.QSize(14, 14))
+        self.tabs.setUsesScrollButtons(False)
         self.tabs.addTab(scrolled(self._tab_modeling()), icons.get("tab_model"), "Modeling")
+        self.tabs.addTab(scrolled(self._tab_rename()), icons.get("tab_rename"), "Rename")
         self.tabs.addTab(scrolled(self._tab_render()), icons.get("tab_render"), "Render / SCS")
         self.tabs.addTab(scrolled(self._tab_anim()), icons.get("tab_anim"), "Anim")
         root.addWidget(self.tabs)
@@ -144,45 +146,6 @@ class MultiToolWindow(QtWidgets.QDialog):
         gl3.addLayout(row3)
         lay.addWidget(g3)
 
-        # Rename
-        g4, gl4 = section("Rename Tools", icon="sec_rename")
-        rem_box = QtWidgets.QHBoxLayout()
-        self.f_rem_str = QtWidgets.QLineEdit()
-        self.f_rem_str.setPlaceholderText("Text to remove (e.g. pasted__)")
-        self.b_remove_str = btn("Remove Text", (.38, .26, .20), 28,
-                                tooltip="Xoa chuoi chu nay khoi ten cac object dang chon", icon="remove")
-        self.b_remove_str.setMaximumWidth(120)
-        rem_box.addWidget(self.f_rem_str)
-        rem_box.addWidget(self.b_remove_str)
-        gl4.addLayout(rem_box)
-        gl4.addWidget(hline())
-
-        form = QtWidgets.QFormLayout()
-        form.setSpacing(5)
-        self.f_prefix = QtWidgets.QLineEdit()
-        self.f_prefix.setPlaceholderText("e.g.  Prop")
-        self.f_name = QtWidgets.QLineEdit()
-        self.f_name.setPlaceholderText("e.g.  Chair")
-        self.f_padding = QtWidgets.QSpinBox()
-        self.f_padding.setRange(0, 6)
-        self.f_padding.setValue(3)
-        self.f_padding.setMinimumWidth(80)
-        self.f_padding.setMaximumWidth(90)
-        self.f_padding.setAlignment(Qt.AlignCenter)
-        pad_row = QtWidgets.QHBoxLayout()
-        pad_row.addWidget(self.f_padding)
-        pad_row.addStretch()
-        self.cb_sep = QtWidgets.QCheckBox("Use underscore separator  ( Prefix_Name_001 )")
-        self.cb_sep.setChecked(True)
-        form.addRow("Prefix :", self.f_prefix)
-        form.addRow("New Name :", self.f_name)
-        form.addRow("Padding :", pad_row)
-        gl4.addLayout(form)
-        gl4.addWidget(self.cb_sep)
-        self.b_rename = btn("Rename Selected", (.18, .44, .30), 34, icon="rename")
-        gl4.addWidget(self.b_rename)
-        lay.addWidget(g4)
-
         # Color & Materials
         g_mat, gl_mat = section("Color & Materials", icon="sec_mat")
         sync_row = QtWidgets.QHBoxLayout()
@@ -205,9 +168,7 @@ class MultiToolWindow(QtWidgets.QDialog):
         self.b_copy_hex = btn('Copy Hex Palette  ["#..","#.."]', (.24, .24, .40), 30, icon="copy")
         gl_mat.addWidget(self.b_copy_hex)
         gl_mat.addWidget(hline())
-        self.b_rename_mat = btn("Auto-Rename Materials by Color", (.32, .32, .52), 30, icon="material")
         self.b_select_similar = btn("Select All Objects with Similar Color", (.42, .38, .22), 30, icon="select")
-        gl_mat.addWidget(self.b_rename_mat)
         gl_mat.addWidget(self.b_select_similar)
         gl_mat.addWidget(hline())
         gl_mat.addWidget(label("Material Optimization & Cleanup:", italic=True))
@@ -324,7 +285,67 @@ class MultiToolWindow(QtWidgets.QDialog):
         lay.addStretch()
         return w
 
-    # -- TAB 2: RENDER / SCS ----------------------------------
+    # -- TAB 2: RENAME ----------------------------------------
+    def _tab_rename(self):
+        w = QtWidgets.QWidget()
+        lay = QtWidgets.QVBoxLayout(w)
+        lay.setSpacing(8)
+        lay.setContentsMargins(8, 8, 8, 8)
+
+        # Batch rename
+        g, gl = section("Batch Rename", collapsed=False, icon="sec_rename")
+        form = QtWidgets.QFormLayout()
+        form.setSpacing(5)
+        self.f_prefix = QtWidgets.QLineEdit()
+        self.f_prefix.setPlaceholderText("e.g.  Prop")
+        self.f_name = QtWidgets.QLineEdit()
+        self.f_name.setPlaceholderText("e.g.  Chair")
+        self.f_padding = QtWidgets.QSpinBox()
+        self.f_padding.setRange(0, 6)
+        self.f_padding.setValue(3)
+        self.f_padding.setMinimumWidth(80)
+        self.f_padding.setMaximumWidth(90)
+        self.f_padding.setAlignment(Qt.AlignCenter)
+        pad_row = QtWidgets.QHBoxLayout()
+        pad_row.addWidget(self.f_padding)
+        pad_row.addStretch()
+        self.cb_sep = QtWidgets.QCheckBox("Use underscore separator  ( Prefix_Name_001 )")
+        self.cb_sep.setChecked(True)
+        form.addRow("Prefix :", self.f_prefix)
+        form.addRow("New Name :", self.f_name)
+        form.addRow("Padding :", pad_row)
+        gl.addLayout(form)
+        gl.addWidget(self.cb_sep)
+        self.b_rename = btn("Rename Selected", (.18, .44, .30), 34, icon="rename")
+        gl.addWidget(self.b_rename)
+        lay.addWidget(g)
+
+        # Remove text
+        g2, gl2 = section("Remove Text from Names", collapsed=False, icon="remove")
+        rem_box = QtWidgets.QHBoxLayout()
+        self.f_rem_str = QtWidgets.QLineEdit()
+        self.f_rem_str.setPlaceholderText("Text to remove (e.g. pasted__)")
+        self.b_remove_str = btn("Remove Text", (.38, .26, .20), 28,
+                                tooltip="Xoa chuoi chu nay khoi ten cac object dang chon", icon="remove")
+        self.b_remove_str.setMaximumWidth(120)
+        rem_box.addWidget(self.f_rem_str)
+        rem_box.addWidget(self.b_remove_str)
+        gl2.addLayout(rem_box)
+        lay.addWidget(g2)
+
+        # Material rename
+        g3, gl3 = section("Rename Materials", collapsed=False, icon="sec_mat")
+        gl3.addWidget(label("Rename materials on selected objects by their color\n"
+                            "(e.g. Red_Mat, Transparent_SkyBlue_Mat, Obj_Mat for textures).",
+                            italic=True))
+        self.b_rename_mat = btn("Auto-Rename Materials by Color", (.32, .32, .52), 32, icon="material")
+        gl3.addWidget(self.b_rename_mat)
+        lay.addWidget(g3)
+
+        lay.addStretch()
+        return w
+
+    # -- TAB 3: RENDER / SCS ----------------------------------
     def _tab_render(self):
         w = QtWidgets.QWidget()
         lay = QtWidgets.QVBoxLayout(w)
@@ -357,7 +378,7 @@ class MultiToolWindow(QtWidgets.QDialog):
         lay.addStretch()
         return w
 
-    # -- TAB 3: ANIMATION (Move Keys) -------------------------
+    # -- TAB 4: ANIMATION (Move Keys) -------------------------
     def _get_btn(self, rgb, tip):
         b = btn("", rgb, 26, tip, icon="get")
         b.setFixedWidth(40)

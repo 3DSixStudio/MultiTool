@@ -1,6 +1,6 @@
 {
-  "version": "2.1.0",
-  "changelog": "Them Auto Align Axis vao phan Clean Map",
+  "version": "2.2.0",
+  "changelog": "Rename thanh tab rieng; Auto-Rename Materials chuyen sang tab Rename",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",

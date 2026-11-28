@@ -15,6 +15,7 @@ _CACHE = {}
 _ICON_MAP = {
     # tabs
     "tab_model":   (["out_mesh.png", "polyCube.png"], None, "text:M", (80, 140, 220)),
+    "tab_rename":  (["quickRename.png", "renamePreset.png"], None, "text:Ab", (90, 190, 130)),
     "tab_render":  (["out_camera.png", "render.png"], None, "text:R", (220, 150, 60)),
     "tab_anim":    (["out_animCurveTA.png", "timeplay.png"], "SP_MediaPlay", "text:A", (110, 190, 110)),
     # sections
