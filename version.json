@@ -1,0 +1,14 @@
+{
+  "version": "2.0.0",
+  "changelog": "Ban dau: auto-update qua GitHub, cai 1 lenh, icon hien thi tren Maya 2022",
+  "files": [
+    "multitool/__init__.py",
+    "multitool/config.py",
+    "multitool/core.py",
+    "multitool/icons.py",
+    "multitool/qt.py",
+    "multitool/ui.py",
+    "multitool/updater.py",
+    "multitool/widgets.py"
+  ]
+}
