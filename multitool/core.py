@@ -801,14 +801,22 @@ def fn_shift_keys(targets=None, is_all_anim=False, use_sek=False,
 # -------------------------------------------------------------
 
 def fn_locators_to_groups():
-    """Xoa locator shape tren toan scene -> transform thanh group rong,
-    giu nguyen vi tri va cac object con. Bo qua locator bi reference / lock."""
-    shapes = cmds.ls(type="locator", long=True) or []
-    if not shapes:
-        cmds.warning("No locators found in the scene.")
-        return
-
+    """Xoa locator shape -> transform thanh group rong, giu nguyen vi tri va object con.
+    Co chon: chi locator trong cac node dang chon (ke ca con chau).
+    Khong chon: toan scene. Bo qua locator bi reference / lock."""
     selection = cmds.ls(selection=True, long=True) or []
+    if selection:
+        roots = list(dict.fromkeys(n.split(".")[0] for n in selection))  # face/vtx -> object
+        shapes = cmds.ls(roots, type="locator", long=True) or []
+        shapes += cmds.listRelatives(roots, allDescendents=True, type="locator", fullPath=True) or []
+        shapes = list(dict.fromkeys(shapes))
+        scope = "selection"
+    else:
+        shapes = cmds.ls(type="locator", long=True) or []
+        scope = "whole scene"
+    if not shapes:
+        cmds.warning("No locators found in the %s." % scope)
+        return
     converted = skipped = failed = 0
 
     cmds.undoInfo(openChunk=True, chunkName="LocatorsToGroups")
@@ -845,5 +853,5 @@ def fn_locators_to_groups():
         finally:
             cmds.undoInfo(closeChunk=True)
 
-    print("[Locators -> Groups] Converted: {} | Skipped: {} | Failed: {}".format(
-        converted, skipped, failed))
+    print("[Locators -> Groups] ({}) Converted: {} | Skipped: {} | Failed: {}".format(
+        scope, converted, skipped, failed))

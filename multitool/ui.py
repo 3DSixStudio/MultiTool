@@ -155,9 +155,11 @@ class MultiToolWindow(QtWidgets.QDialog):
         self.b_hf = btn("History + Freeze", GO, tooltip="Delete history then freeze transforms", icon="hist_freeze")
         self.b_optimize = btn("Optimize Scene", DANGER, tooltip="Run Maya Optimize Scene Size", icon="optimize")
         gl.addLayout(self._grid([self.b_hist, self.b_freeze], [self.b_hf, self.b_optimize]))
-        self.b_loc2grp = btn("Locators -> Groups  (whole scene)", NEUTRAL,
-                             tooltip="Xoa locator shape tren toan scene: locator thanh group rong,\n"
-                                     "giu nguyen vi tri va object con. Bo qua locator reference / lock.",
+        self.b_loc2grp = btn("Locators -> Groups", NEUTRAL,
+                             tooltip="Co chon: chi locator trong phan dang chon (ke ca group con).\n"
+                                     "Khong chon gi: toan scene.\n"
+                                     "Locator thanh group rong, giu nguyen vi tri va object con.\n"
+                                     "Bo qua locator reference / lock.",
                              icon="loc2grp")
         gl.addWidget(self.b_loc2grp)
         lay.addWidget(g)

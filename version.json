@@ -1,6 +1,6 @@
 {
-  "version": "2.4.0",
-  "changelog": "Them Material Picker (tab Material) va Locators -> Groups (Model > Clean Up)",
+  "version": "2.4.1",
+  "changelog": "Locators -> Groups: co chon thi lam phan chon, khong chon thi lam ca scene",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
