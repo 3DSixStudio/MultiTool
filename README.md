@@ -53,6 +53,7 @@ multitool/
   icons.py            icon: icon có sẵn của Maya -> icon Qt -> icon tự vẽ (không dùng emoji)
   widgets.py          _btn, CollapsibleSection, style
   core.py             toàn bộ hàm fn_* (logic)
+  picker.py           Material Picker (lấy / gán material, chọn face cùng material)
   align.py            Auto Align Axis (cần numpy, Maya 2022 tự hỏi cài)
   prefs.py            nhớ tab / section đóng mở / kích thước cửa sổ
   ui.py               cửa sổ chính (5 tab: Model, Material, Rename, Render, Anim)

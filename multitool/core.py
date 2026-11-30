@@ -794,3 +794,56 @@ def fn_shift_keys(targets=None, is_all_anim=False, use_sek=False,
 
     return new_end_frame
 
+
+
+# -------------------------------------------------------------
+#  LOCATORS -> GROUPS
+# -------------------------------------------------------------
+
+def fn_locators_to_groups():
+    """Xoa locator shape tren toan scene -> transform thanh group rong,
+    giu nguyen vi tri va cac object con. Bo qua locator bi reference / lock."""
+    shapes = cmds.ls(type="locator", long=True) or []
+    if not shapes:
+        cmds.warning("No locators found in the scene.")
+        return
+
+    selection = cmds.ls(selection=True, long=True) or []
+    converted = skipped = failed = 0
+
+    cmds.undoInfo(openChunk=True, chunkName="LocatorsToGroups")
+    try:
+        for shape in shapes:
+            if not cmds.objExists(shape):
+                continue
+            try:
+                parents = cmds.listRelatives(shape, allParents=True, fullPath=True) or []
+                protected = False
+                for node in [shape] + parents:
+                    if cmds.referenceQuery(node, isNodeReferenced=True):
+                        protected = True
+                        break
+                    if any(cmds.lockNode(node, query=True, lock=True) or []):
+                        protected = True
+                        break
+                if protected:
+                    skipped += 1
+                    cmds.warning("Skipped referenced or locked locator: {}".format(shape))
+                    continue
+                cmds.delete(shape)          # chi xoa shape, transform + con giu nguyen
+                converted += 1
+            except Exception as exc:
+                failed += 1
+                cmds.warning("Could not convert {}: {}".format(shape, exc))
+    finally:
+        try:
+            remaining = [n for n in selection if cmds.objExists(n)]
+            if remaining:
+                cmds.select(remaining, replace=True)
+            else:
+                cmds.select(clear=True)
+        finally:
+            cmds.undoInfo(closeChunk=True)
+
+    print("[Locators -> Groups] Converted: {} | Skipped: {} | Failed: {}".format(
+        converted, skipped, failed))

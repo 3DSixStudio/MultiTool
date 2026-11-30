@@ -155,6 +155,11 @@ class MultiToolWindow(QtWidgets.QDialog):
         self.b_hf = btn("History + Freeze", GO, tooltip="Delete history then freeze transforms", icon="hist_freeze")
         self.b_optimize = btn("Optimize Scene", DANGER, tooltip="Run Maya Optimize Scene Size", icon="optimize")
         gl.addLayout(self._grid([self.b_hist, self.b_freeze], [self.b_hf, self.b_optimize]))
+        self.b_loc2grp = btn("Locators -> Groups  (whole scene)", NEUTRAL,
+                             tooltip="Xoa locator shape tren toan scene: locator thanh group rong,\n"
+                                     "giu nguyen vi tri va object con. Bo qua locator reference / lock.",
+                             icon="loc2grp")
+        gl.addWidget(self.b_loc2grp)
         lay.addWidget(g)
 
         # Pivot & Snap
@@ -274,6 +279,50 @@ class MultiToolWindow(QtWidgets.QDialog):
         self.b_copy_hex = btn("Copy Hex Palette", NEUTRAL, tooltip='Copy ["#..","#.."] of selected objects', icon="copy")
         self.b_select_similar = btn("Select Similar", NEUTRAL, tooltip="Select all objects with similar color", icon="select")
         gl.addLayout(self._grid([self.b_copy_hex, self.b_select_similar]))
+        lay.addWidget(g)
+
+        # Material Picker
+        g, gl = section("Material Picker", collapsed=False, icon="picker", key="matpick")
+        gl.addWidget(label("1. Select a face / object -> Pick.   2. Select other faces / objects, "
+                           "choose a material in the list -> Assign.", italic=True))
+        self.b_pick_mat = btn("Pick from Selection", PRIMARY, 30,
+                              "Lay material cua face / object dang chon, in ra Script Editor va luu vao danh sach",
+                              icon="picker")
+        gl.addWidget(self.b_pick_mat)
+        same_row = QtWidgets.QHBoxLayout()
+        self.b_sel_same = btn("Select Same-Material Faces", NEUTRAL, 28,
+                              "Chon tat ca face dung chung material voi face / object dang chon", icon="select")
+        self.chk_same_scene = QtWidgets.QCheckBox("Whole scene")
+        self.chk_same_scene.setToolTip("Tick: tim tren ca scene | Bo tick: chi trong object dang chon")
+        same_row.addWidget(self.b_sel_same, 1)
+        same_row.addWidget(self.chk_same_scene)
+        gl.addLayout(same_row)
+
+        self.pick_list = QtWidgets.QListWidget()
+        self.pick_list.setFixedHeight(120)
+        self.pick_list.setIconSize(QtCore.QSize(14, 14))
+        self.pick_list.setToolTip("Double-click: select the material node in Maya")
+        self.pick_list.setStyleSheet(
+            "QListWidget { background: #1f1f1f; border: 1px solid #3c3c3c; border-radius: 4px; }"
+            "QListWidget::item { padding: 3px; }"
+            "QListWidget::item:selected { background: #3d6fa5; color: white; }")
+        gl.addWidget(self.pick_list)
+
+        self.b_assign_mat = btn("Assign to Selection", GO, 30,
+                                "Gan material dang chon trong danh sach cho object / face dang chon", icon="assign")
+        self.b_pick_del = btn("", NEUTRAL, 30, "Remove selected row", icon="row_del")
+        self.b_pick_clear = btn("", NEUTRAL, 30, "Clear list", icon="delete")
+        for b in (self.b_pick_del, self.b_pick_clear):
+            b.setFixedWidth(34)
+        act_row = QtWidgets.QHBoxLayout()
+        act_row.setSpacing(4)
+        act_row.addWidget(self.b_assign_mat, 1)
+        act_row.addWidget(self.b_pick_del)
+        act_row.addWidget(self.b_pick_clear)
+        gl.addLayout(act_row)
+        self.lbl_pick = label("", color="#9fc59f")
+        self.lbl_pick.setVisible(False)
+        gl.addWidget(self.lbl_pick)
         lay.addWidget(g)
 
         # Merge & Cleanup
@@ -461,6 +510,7 @@ class MultiToolWindow(QtWidgets.QDialog):
         self.b_freeze.clicked.connect(C.fn_clear_freeze)
         self.b_hf.clicked.connect(C.fn_history_and_freeze)
         self.b_optimize.clicked.connect(C.fn_optimize_scene)
+        self.b_loc2grp.clicked.connect(C.fn_locators_to_groups)
         self.b_remove_str.clicked.connect(lambda: C.fn_remove_string_from_names(self.f_rem_str.text().strip()))
         self.f_rem_str.returnPressed.connect(lambda: C.fn_remove_string_from_names(self.f_rem_str.text().strip()))
         self.b_snap.clicked.connect(C.fn_snap_objects)
@@ -484,6 +534,12 @@ class MultiToolWindow(QtWidgets.QDialog):
         self.b_copy_hex.clicked.connect(C.fn_copy_hex_palette)
         self.b_rename_mat.clicked.connect(C.fn_rename_mat_by_color)
         self.b_select_similar.clicked.connect(C.fn_select_similar_colors)
+        self.b_pick_mat.clicked.connect(self._pick_get)
+        self.b_sel_same.clicked.connect(self._pick_select_same)
+        self.b_assign_mat.clicked.connect(self._pick_assign)
+        self.b_pick_del.clicked.connect(self._pick_remove)
+        self.b_pick_clear.clicked.connect(self._pick_clear)
+        self.pick_list.itemDoubleClicked.connect(self._pick_select_node)
         self.b_std.clicked.connect(C.fn_standardize_attrs)
         self.b_merge_col.clicked.connect(lambda: C.fn_merge_similar(self.thr_spin.value()))
         self.b_merge_tex.clicked.connect(C.fn_merge_textures)
@@ -589,6 +645,61 @@ class MultiToolWindow(QtWidgets.QDialog):
             except ValueError:
                 pass
 
+    # -- MATERIAL PICKER --------------------------------------
+    def _pick_names(self):
+        return [self.pick_list.item(i).data(Qt.UserRole) for i in range(self.pick_list.count())]
+
+    def _pick_info(self, text):
+        self.lbl_pick.setVisible(bool(text))
+        self.lbl_pick.setText(text)
+
+    def _pick_get(self):
+        from . import picker
+        mats = picker.fn_get_materials_from_selection()
+        existing = self._pick_names()
+        last = None
+        for m in mats:
+            if m in existing:
+                last = self.pick_list.item(existing.index(m))
+                continue
+            item = QtWidgets.QListWidgetItem("%s   (%s)" % (m, cmds.nodeType(m)))
+            item.setData(Qt.UserRole, m)
+            item.setIcon(_color_icon(m))
+            self.pick_list.addItem(item)
+            last = item
+        if last:
+            self.pick_list.setCurrentItem(last)
+        self._pick_info("Found: " + (", ".join(mats) if mats else "no material"))
+
+    def _pick_select_same(self):
+        from . import picker
+        n = picker.fn_select_faces_same_material(self.chk_same_scene.isChecked())
+        self._pick_info("Selected %s face(s) with the same material" % n if n else "No faces selected")
+
+    def _pick_assign(self):
+        from . import picker
+        item = self.pick_list.currentItem()
+        if not item:
+            cmds.warning("Choose a material in the list first.")
+            return
+        mat = item.data(Qt.UserRole)
+        if picker.fn_assign_material(mat):
+            self._pick_info("Assigned: " + mat)
+
+    def _pick_remove(self):
+        row = self.pick_list.currentRow()
+        if row >= 0:
+            self.pick_list.takeItem(row)
+
+    def _pick_clear(self):
+        self.pick_list.clear()
+        self._pick_info("")
+
+    def _pick_select_node(self, item):
+        mat = item.data(Qt.UserRole)
+        if cmds.objExists(mat):
+            cmds.select(mat, replace=True)
+
     # -- AUTO ALIGN AXIS --------------------------------------
     def _do_align(self):
         from . import align
@@ -649,6 +760,20 @@ class MultiToolWindow(QtWidgets.QDialog):
             hint = label("Select an object to inspect / edit its material colors.", italic=True)
             hint.setAlignment(Qt.AlignCenter)
             self.mat_tabs.addTab(hint, "No material")
+
+
+def _color_icon(mat):
+    """O mau nho cho item trong danh sach Material Picker."""
+    pm = QtGui.QPixmap(14, 14)
+    try:
+        _, c = C._get_mat_color(mat)
+    except Exception:
+        c = None
+    if c is None:
+        pm.fill(QtGui.QColor(90, 90, 90))
+    else:
+        pm.fill(QtGui.QColor(*[max(0, min(255, int(v * 255))) for v in c]))
+    return QtGui.QIcon(pm)
 
 
 def _set_swatch(sw, r, g, b):

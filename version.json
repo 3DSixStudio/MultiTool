@@ -1,12 +1,13 @@
 {
-  "version": "2.3.0",
-  "changelog": "Sap xep lai bo cuc: 5 tab Model/Material/Rename/Render/Anim, mau thong nhat, nho trang thai UI",
+  "version": "2.4.0",
+  "changelog": "Them Material Picker (tab Material) va Locators -> Groups (Model > Clean Up)",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
     "multitool/config.py",
     "multitool/core.py",
     "multitool/icons.py",
+    "multitool/picker.py",
     "multitool/prefs.py",
     "multitool/qt.py",
     "multitool/ui.py",
