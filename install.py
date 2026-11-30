@@ -66,12 +66,13 @@ def _mt_install():
         for b in cmds.shelfLayout(shelf, q=True, childArray=True) or []:
             if cmds.shelfButton(b, exists=True) and cmds.shelfButton(b, q=True, label=True) == "MultiTool":
                 cmds.deleteUI(b)
+        icon = os.path.join(scripts_dir, "multitool", "resources", "multitool_shelf.png").replace("\\", "/")
+        if not os.path.isfile(icon):
+            icon = "pythonFamily.png"
         cmds.shelfButton(parent=shelf, label="MultiTool", annotation="MultiTool Ultimate",
-                         image="pythonFamily.png", imageOverlayLabel="MT",
-                         overlayLabelColor=(1, 1, 1), overlayLabelBackColor=(0.2, 0.35, 0.6, 0.8),
-                         sourceType="python", command=cmd)
+                         image=icon, image1=icon, sourceType="python", command=cmd)
         cmds.saveAllShelves(top)
-        print("[MultiTool] Shelf button 'MT' added to shelf: %s" % shelf)
+        print("[MultiTool] Shelf button added to shelf: %s" % shelf)
     except Exception as e:
         print("[MultiTool] Could not create shelf button: %s" % e)
 

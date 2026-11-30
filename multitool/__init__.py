@@ -8,6 +8,11 @@ import sys
 
 def run(check_update=True):
     from . import ui
+    try:
+        from . import shelf
+        shelf.update_icon()          # nut cu tren shelf -> icon moi
+    except Exception as e:
+        print("[MultiTool] Shelf icon: %s" % e)
     return ui.launch(check_update=check_update)
 
 

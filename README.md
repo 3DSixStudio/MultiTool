@@ -18,10 +18,10 @@ import urllib.request as u,ssl;exec(u.urlopen("https://raw.githubusercontent.com
 
 Installer sẽ:
 - chép tool vào `Documents/maya/scripts/multitool/` (thư mục chung cho mọi bản Maya),
-- thêm nút **MT** vào shelf đang mở,
+- thêm nút MultiTool (icon riêng) vào shelf đang mở,
 - mở tool.
 
-Những lần sau chỉ cần bấm nút **MT** trên shelf, hoặc chạy:
+Những lần sau chỉ cần bấm nút MultiTool trên shelf, hoặc chạy:
 
 ```python
 import multitool; multitool.run()
@@ -55,6 +55,7 @@ multitool/
   core.py             toàn bộ hàm fn_* (logic)
   picker.py           Material Picker (lấy / gán material, chọn face cùng material)
   align.py            Auto Align Axis (cần numpy, Maya 2022 tự hỏi cài)
+  shelf.py            nút trên shelf + icon riêng (resources/multitool_shelf.png)
   prefs.py            nhớ tab / section đóng mở / kích thước cửa sổ
   ui.py               cửa sổ chính (5 tab: Model, Material, Rename, Render, Anim)
   updater.py          kiểm tra + tải bản mới

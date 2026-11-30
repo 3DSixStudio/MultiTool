@@ -1,6 +1,6 @@
 {
-  "version": "2.4.1",
-  "changelog": "Locators -> Groups: co chon thi lam phan chon, khong chon thi lam ca scene",
+  "version": "2.5.0",
+  "changelog": "Icon rieng cho nut MultiTool tren shelf",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
@@ -10,6 +10,8 @@
     "multitool/picker.py",
     "multitool/prefs.py",
     "multitool/qt.py",
+    "multitool/resources/multitool_shelf.png",
+    "multitool/shelf.py",
     "multitool/ui.py",
     "multitool/updater.py",
     "multitool/widgets.py"
