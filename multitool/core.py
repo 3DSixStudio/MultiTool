@@ -855,3 +855,64 @@ def fn_locators_to_groups():
 
     print("[Locators -> Groups] ({}) Converted: {} | Skipped: {} | Failed: {}".format(
         scope, converted, skipped, failed))
+
+
+# -------------------------------------------------------------
+#  LOCATORS AT PIVOTS
+# -------------------------------------------------------------
+
+def _selected_mesh_transforms():
+    """Transform co mesh shape trong selection (chon face/shape -> object cua no)."""
+    out = []
+    for n in cmds.ls(sl=True, long=True, o=True) or []:
+        if cmds.nodeType(n) == "mesh":
+            n = (cmds.listRelatives(n, parent=True, fullPath=True) or [None])[0]
+        if not n or cmds.nodeType(n) != "transform":
+            continue
+        if cmds.listRelatives(n, shapes=True, type="mesh", noIntermediate=True) and n not in out:
+            out.append(n)
+    return out
+
+
+def fn_locators_at_pivots(group_name="Pivot_Locators"):
+    """Tao locator cung ten voi moi mesh dang chon, dat tai pivot (world) cua mesh,
+    tat ca vao 1 group rieng. Chay lai: locator cung ten trong group duoc cap nhat vi tri."""
+    meshes = _selected_mesh_transforms()
+    if not meshes:
+        cmds.warning("Select mesh objects first!")
+        return None
+    group_name = (group_name or "Pivot_Locators").strip() or "Pivot_Locators"
+
+    cmds.undoInfo(openChunk=True, chunkName="LocatorsAtPivots")
+    try:
+        grp = None
+        for g in cmds.ls(group_name, long=True, type="transform") or []:
+            if not cmds.listRelatives(g, parent=True):      # group o world
+                grp = g
+                break
+        if grp is None:
+            grp = cmds.ls(cmds.group(empty=True, world=True, name=group_name), long=True)[0]
+
+        created = updated = 0
+        for mesh in meshes:
+            name = mesh.split("|")[-1].split(":")[-1]       # ten ngan, bo namespace
+            pos = cmds.xform(mesh, q=True, ws=True, rp=True)
+            existing = [c for c in (cmds.listRelatives(grp, children=True, fullPath=True) or [])
+                        if c.split("|")[-1] == name
+                        and cmds.listRelatives(c, shapes=True, type="locator")]
+            if existing:
+                loc = existing[0]
+                updated += 1
+            else:
+                loc = cmds.spaceLocator(name="__mt_tmp_loc#")[0]
+                loc = cmds.parent(loc, grp)[0]
+                loc = cmds.rename(loc, name)              # trung ten voi mesh (khac cha nen hop le)
+                created += 1
+            cmds.xform(loc, ws=True, t=pos)
+    finally:
+        cmds.undoInfo(closeChunk=True)
+
+    cmds.select(grp, replace=True)
+    print("[Locators at Pivots] Group '%s': %d created, %d updated." % (
+        grp.split("|")[-1], created, updated))
+    return grp

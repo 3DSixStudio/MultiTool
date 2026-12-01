@@ -174,6 +174,20 @@ class MultiToolWindow(QtWidgets.QDialog):
         self.b_piv_bot_r = btn("Bottom + Origin", ACCENT, tooltip="Pivot bottom, move object to (0,0,0), freeze", icon="origin")
         self.b_piv_ctr_r = btn("Center + Origin", ACCENT, tooltip="Pivot center, move object to (0,0,0), freeze", icon="origin")
         gl.addLayout(self._grid([self.b_piv_bot, self.b_piv_ctr], [self.b_piv_bot_r, self.b_piv_ctr_r]))
+        gl.addWidget(hline())
+        gl.addWidget(label("Locators named like the selected meshes, placed at their pivots:", italic=True))
+        loc_row = QtWidgets.QHBoxLayout()
+        loc_row.setSpacing(4)
+        self.f_loc_grp = QtWidgets.QLineEdit("Pivot_Locators")
+        self.f_loc_grp.setPlaceholderText("Group name")
+        self.f_loc_grp.setToolTip("Ten group chua cac locator (chay lai se cap nhat group nay)")
+        self.b_loc_pivot = btn("Create Locators", PRIMARY, 28,
+                               "Tao locator cung ten voi moi mesh dang chon, dat tai pivot cua mesh,\n"
+                               "gom vao group ben trai. Locator da co trong group se duoc cap nhat vi tri.",
+                               icon="loc2grp")
+        loc_row.addWidget(self.f_loc_grp, 1)
+        loc_row.addWidget(self.b_loc_pivot)
+        gl.addLayout(loc_row)
         lay.addWidget(g)
 
         # Clean Map
@@ -520,6 +534,8 @@ class MultiToolWindow(QtWidgets.QDialog):
         self.b_piv_ctr.clicked.connect(C.fn_pivot_center)
         self.b_piv_bot_r.clicked.connect(C.fn_pivot_bottom_reset)
         self.b_piv_ctr_r.clicked.connect(C.fn_pivot_center_reset)
+        self.b_loc_pivot.clicked.connect(lambda: C.fn_locators_at_pivots(self.f_loc_grp.text()))
+        self.f_loc_grp.returnPressed.connect(lambda: C.fn_locators_at_pivots(self.f_loc_grp.text()))
         self.b_rename.clicked.connect(self._do_rename)
         # Clean Map
         for b, d in ((self.b_face_top, "top"), (self.b_face_bottom, "bottom"),
