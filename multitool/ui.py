@@ -534,8 +534,8 @@ class MultiToolWindow(QtWidgets.QDialog):
         self.b_piv_ctr.clicked.connect(C.fn_pivot_center)
         self.b_piv_bot_r.clicked.connect(C.fn_pivot_bottom_reset)
         self.b_piv_ctr_r.clicked.connect(C.fn_pivot_center_reset)
-        self.b_loc_pivot.clicked.connect(lambda: C.fn_locators_at_pivots(self.f_loc_grp.text()))
-        self.f_loc_grp.returnPressed.connect(lambda: C.fn_locators_at_pivots(self.f_loc_grp.text()))
+        self.b_loc_pivot.clicked.connect(self._do_loc_pivots)
+        self.f_loc_grp.returnPressed.connect(self._do_loc_pivots)
         self.b_rename.clicked.connect(self._do_rename)
         # Clean Map
         for b, d in ((self.b_face_top, "top"), (self.b_face_bottom, "bottom"),
@@ -662,6 +662,11 @@ class MultiToolWindow(QtWidgets.QDialog):
                 self.f_end_key.setText(str(int(float(new_end))))
             except ValueError:
                 pass
+
+    def _do_loc_pivots(self):
+        name = C.safe_node_name(self.f_loc_grp.text(), "Pivot_Locators")
+        self.f_loc_grp.setText(name)        # hien ten da sua (vd: 'Door Locator' -> 'Door_Locator')
+        C.fn_locators_at_pivots(name)
 
     # -- MATERIAL PICKER --------------------------------------
     def _pick_names(self):

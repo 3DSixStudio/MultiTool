@@ -874,6 +874,21 @@ def _selected_mesh_transforms():
     return out
 
 
+def safe_node_name(text, default="node"):
+    """Ten node hop le cho Maya: chi chu, so, '_' va khong bat dau bang so.
+    'Door Locator' -> 'Door_Locator'."""
+    import re
+    import unicodedata
+    t = (text or "").strip().replace("\u0111", "d").replace("\u0110", "D")   # d/D gach ngang
+    t = unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode("ascii")  # bo dau
+    name = re.sub(r"[^A-Za-z0-9_]+", "_", t).strip("_")
+    if not name:
+        return default
+    if name[0].isdigit():
+        name = "_" + name
+    return name
+
+
 def fn_locators_at_pivots(group_name="Pivot_Locators"):
     """Tao locator cung ten voi moi mesh dang chon, dat tai pivot (world) cua mesh,
     tat ca vao 1 group rieng. Chay lai: locator cung ten trong group duoc cap nhat vi tri."""
@@ -881,7 +896,7 @@ def fn_locators_at_pivots(group_name="Pivot_Locators"):
     if not meshes:
         cmds.warning("Select mesh objects first!")
         return None
-    group_name = (group_name or "Pivot_Locators").strip() or "Pivot_Locators"
+    group_name = safe_node_name(group_name, "Pivot_Locators")
 
     cmds.undoInfo(openChunk=True, chunkName="LocatorsAtPivots")
     try:

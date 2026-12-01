@@ -1,6 +1,6 @@
 {
-  "version": "2.6.0",
-  "changelog": "Them Create Locators: locator cung ten mesh, dat tai pivot, gom vao 1 group (Model > Pivot & Snap)",
+  "version": "2.6.1",
+  "changelog": "Sua loi ten group co dau cach / dau tieng Viet o Create Locators",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
