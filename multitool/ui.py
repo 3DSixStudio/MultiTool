@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """Cua so chinh MultiTool Ultimate."""
+import os
+
 import maya.cmds as cmds
 
 from .qt import QtWidgets, QtCore, QtGui, Qt, maya_main_window, isValid
@@ -110,7 +112,7 @@ class MultiToolWindow(QtWidgets.QDialog):
         self.tabs.addTab(scrolled(self._tab_model()), icons.get("tab_model"), "Model")
         self.tabs.addTab(scrolled(self._tab_material()), icons.get("sec_mat"), "Material")
         self.tabs.addTab(scrolled(self._tab_rename()), icons.get("tab_rename"), "Rename")
-        self.tabs.addTab(scrolled(self._tab_render()), icons.get("tab_render"), "Render")
+        self.tabs.addTab(scrolled(self._tab_render()), icons.get("tab_render"), "Export")
         self.tabs.addTab(scrolled(self._tab_anim()), icons.get("tab_anim"), "Anim")
         root.addWidget(self.tabs, 1)
 
@@ -424,7 +426,7 @@ class MultiToolWindow(QtWidgets.QDialog):
         lay.addStretch()
         return w
 
-    # -- TAB: RENDER / SCS ------------------------------------
+    # -- TAB: EXPORT (Render / Scs / Outfit) -----------------
     def _tab_render(self):
         w, lay = self._page()
 
@@ -449,8 +451,90 @@ class MultiToolWindow(QtWidgets.QDialog):
         gl.addWidget(self.b_export)
         lay.addWidget(g)
 
+        lay.addWidget(self._section_outfit())
+
         lay.addStretch()
         return w
+
+    # -- SECTION: OUTFIT EXPORT (Bone Local) ------------------
+    def _section_outfit(self):
+        from . import outfit_export as OE
+        g, gl = section("Outfit Export (Bone Local)", collapsed=False, icon="sec_outfit", key="outfit")
+        gl.addWidget(label("Each asset -> its own FBX, moved into the local space of its bone "
+                           "(pivot = bone). Original objects are not changed.", italic=True))
+
+        # Quy tac: tien to ten -> xuong
+        gl.addWidget(QtWidgets.QLabel("Rules   (name prefix  ->  bone)"))
+        self.rules_box = QtWidgets.QVBoxLayout()
+        self.rules_box.setSpacing(3)
+        gl.addLayout(self.rules_box)
+        self.rule_rows = []
+        for prefix, bone in OE.load_rules():
+            self._outfit_add_rule_row(prefix, bone, save=False)
+        self.b_rule_add = btn("Add Rule", NEUTRAL, 24, "Them 1 quy tac moi (vd: Wing_ -> Chest)", icon="row_add")
+        self.b_rule_reset = btn("Default Rules", NEUTRAL, 24,
+                                "Tra ve quy tac mac dinh: Head_/Hair_ -> Head, Back_/Chest_ -> Chest, "
+                                "Skirt_ -> Root", icon="refresh")
+        gl.addLayout(self._grid([self.b_rule_add, self.b_rule_reset]))
+        gl.addWidget(hline())
+
+        # Thu muc export
+        dir_row = QtWidgets.QHBoxLayout()
+        dir_row.setSpacing(4)
+        self.f_outfit_dir = QtWidgets.QLineEdit(OE.load_dir())
+        self.f_outfit_dir.setPlaceholderText("Export folder...")
+        self.b_outfit_dir = btn("", NEUTRAL, 26, "Chon thu muc export", icon="folder")
+        self.b_outfit_dir.setFixedWidth(34)
+        dir_row.addWidget(self.f_outfit_dir, 1)
+        dir_row.addWidget(self.b_outfit_dir)
+        gl.addLayout(dir_row)
+
+        # Danh sach asset
+        self.b_outfit_sel = btn("Add Selected", PRIMARY, 28,
+                                "Them mesh dang chon (chon group = lay moi mesh ben trong)", icon="select")
+        self.b_outfit_scan = btn("Scan Scene", NEUTRAL, 28,
+                                 "Tim moi mesh trong scene co ten khop quy tac", icon="refresh")
+        self.b_outfit_del = btn("", NEUTRAL, 28, "Remove selected rows", icon="row_del")
+        self.b_outfit_clear = btn("", NEUTRAL, 28, "Clear list", icon="delete")
+        for b in (self.b_outfit_del, self.b_outfit_clear):
+            b.setFixedWidth(34)
+        list_row = QtWidgets.QHBoxLayout()
+        list_row.setSpacing(4)
+        list_row.addWidget(self.b_outfit_sel, 1)
+        list_row.addWidget(self.b_outfit_scan, 1)
+        list_row.addWidget(self.b_outfit_del)
+        list_row.addWidget(self.b_outfit_clear)
+        gl.addLayout(list_row)
+
+        self.outfit_tree = QtWidgets.QTreeWidget()
+        self.outfit_tree.setHeaderLabels(["Asset  (= file name)", "Bone"])
+        self.outfit_tree.setRootIsDecorated(False)
+        self.outfit_tree.setFixedHeight(170)
+        sm = getattr(QtWidgets.QAbstractItemView, "SelectionMode", QtWidgets.QAbstractItemView)
+        self.outfit_tree.setSelectionMode(sm.ExtendedSelection)
+        hdr = self.outfit_tree.header()
+        rm = getattr(QtWidgets.QHeaderView, "ResizeMode", QtWidgets.QHeaderView)
+        hdr.setSectionResizeMode(0, rm.Stretch)
+        hdr.setSectionResizeMode(1, rm.Interactive)
+        hdr.resizeSection(1, 130)
+        hdr.setStretchLastSection(False)
+        self.outfit_tree.setToolTip("Tick = export.  Do = khong tim thay xuong, chon xuong o cot Bone.\n"
+                                    "Double-click: chon object trong Maya")
+        self.outfit_tree.setStyleSheet(
+            "QTreeWidget { background: #1f1f1f; border: 1px solid #3c3c3c; border-radius: 4px; }"
+            "QTreeWidget::item { padding: 2px; }"
+            "QTreeWidget::item:selected { background: #3d6fa5; color: white; }"
+            "QHeaderView::section { background: #383838; color: #ccc; border: none; padding: 3px; }")
+        gl.addWidget(self.outfit_tree)
+
+        self.b_outfit_export = btn("Export FBX", WARN, 34,
+                                   "Moi asset tick -> 1 file <ten>.fbx (cai dat giong Game Exporter, chi mesh).\n"
+                                   "Lam tren ban sao, scene giu nguyen sau khi export.", icon="export")
+        gl.addWidget(self.b_outfit_export)
+        self.lbl_outfit = label("", color="#9fc59f")
+        self.lbl_outfit.setVisible(False)
+        gl.addWidget(self.lbl_outfit)
+        return g
 
     # -- TAB: ANIM (Move Keys) --------------------------------
     def _get_btn(self, tip):
@@ -567,6 +651,17 @@ class MultiToolWindow(QtWidgets.QDialog):
         self.b_dup_scs.clicked.connect(C.fn_dup_scs)
         self.b_dup_icon.clicked.connect(C.fn_dup_icon)
         self.b_export.clicked.connect(C.fn_export)
+        # Outfit Export
+        self.b_rule_add.clicked.connect(lambda: self._outfit_add_rule_row("", ""))
+        self.b_rule_reset.clicked.connect(self._outfit_reset_rules)
+        self.b_outfit_dir.clicked.connect(self._outfit_browse)
+        self.f_outfit_dir.editingFinished.connect(self._outfit_save_dir)
+        self.b_outfit_sel.clicked.connect(self._outfit_add_selected)
+        self.b_outfit_scan.clicked.connect(self._outfit_scan)
+        self.b_outfit_del.clicked.connect(self._outfit_remove)
+        self.b_outfit_clear.clicked.connect(self._outfit_clear)
+        self.outfit_tree.itemDoubleClicked.connect(self._outfit_select_node)
+        self.b_outfit_export.clicked.connect(self._outfit_export)
         # Animation
         self.b_get_ctrls.clicked.connect(self._anim_get_ctrls)
         self.b_all_anim.clicked.connect(self._anim_select_all)
@@ -722,6 +817,188 @@ class MultiToolWindow(QtWidgets.QDialog):
         mat = item.data(Qt.UserRole)
         if cmds.objExists(mat):
             cmds.select(mat, replace=True)
+
+    # -- OUTFIT EXPORT ----------------------------------------
+    def _outfit_add_rule_row(self, prefix="", bone="", save=True):
+        roww = QtWidgets.QWidget()
+        hl = QtWidgets.QHBoxLayout(roww)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hl.setSpacing(4)
+        f_pre = QtWidgets.QLineEdit(prefix)
+        f_pre.setPlaceholderText("Prefix (vd: Wing_)")
+        f_pre.setToolTip("Asset co ten bat dau bang chu nay (khong phan biet hoa thuong)")
+        arrow = QtWidgets.QLabel()
+        arrow.setPixmap(icons.get("fwd").pixmap(12, 12))
+        f_bone = QtWidgets.QLineEdit(bone)
+        f_bone.setPlaceholderText("Bone (vd: Chest)")
+        f_bone.setToolTip("Ten xuong (bo namespace). Khong co thi thu them '_M' (AdvancedSkeleton).")
+        b_del = btn("", NEUTRAL, 24, "Xoa quy tac nay", icon="row_del")
+        b_del.setFixedWidth(30)
+        hl.addWidget(f_pre, 1)
+        hl.addWidget(arrow)
+        hl.addWidget(f_bone, 1)
+        hl.addWidget(b_del)
+        self.rules_box.addWidget(roww)
+        rec = (roww, f_pre, f_bone)
+        self.rule_rows.append(rec)
+        f_pre.editingFinished.connect(self._outfit_rules_changed)
+        f_bone.editingFinished.connect(self._outfit_rules_changed)
+        b_del.clicked.connect(lambda _=False, r=rec: self._outfit_del_rule_row(r))
+        if save:
+            self._outfit_rules_changed()
+            if not prefix:
+                f_pre.setFocus()
+
+    def _outfit_del_rule_row(self, rec):
+        if rec in self.rule_rows:
+            self.rule_rows.remove(rec)
+            rec[0].setParent(None)
+            rec[0].deleteLater()
+            self._outfit_rules_changed()
+
+    def _outfit_rules(self):
+        return [(p.text().strip(), b.text().strip()) for _, p, b in self.rule_rows if p.text().strip()]
+
+    def _outfit_rules_changed(self):
+        from . import outfit_export as OE
+        OE.save_rules(self._outfit_rules())
+        self._outfit_reapply_rules()
+
+    def _outfit_reset_rules(self):
+        from . import outfit_export as OE
+        for rec in list(self.rule_rows):
+            rec[0].setParent(None)
+            rec[0].deleteLater()
+        self.rule_rows = []
+        for prefix, bone in OE.DEFAULT_RULES:
+            self._outfit_add_rule_row(prefix, bone, save=False)
+        self._outfit_rules_changed()
+
+    def _outfit_browse(self):
+        start = self.f_outfit_dir.text().strip() or cmds.workspace(q=True, rootDirectory=True)
+        d = QtWidgets.QFileDialog.getExistingDirectory(self, "Outfit export folder", start)
+        if d:
+            self.f_outfit_dir.setText(d)
+            self._outfit_save_dir()
+
+    def _outfit_save_dir(self):
+        from . import outfit_export as OE
+        OE.save_dir(self.f_outfit_dir.text().strip())
+
+    def _outfit_items(self):
+        return [self.outfit_tree.topLevelItem(i) for i in range(self.outfit_tree.topLevelItemCount())]
+
+    def _outfit_combo(self, item):
+        return self.outfit_tree.itemWidget(item, 1)
+
+    def _outfit_mark(self, item):
+        """To do dong khong tim thay xuong."""
+        from . import outfit_export as OE
+        combo = self._outfit_combo(item)
+        ok = bool(OE.find_bone(combo.currentText()))
+        item.setForeground(0, QtGui.QBrush(QtGui.QColor("#e0e0e0" if ok else "#ff7b7b")))
+        combo.setStyleSheet("" if ok else "QComboBox { border: 1px solid #b04848; color: #ff9b9b; }")
+
+    def _outfit_add_assets(self, assets):
+        from . import outfit_export as OE
+        rules = self._outfit_rules()
+        joints = OE.scene_joints()
+        existing = [it.data(0, Qt.UserRole) for it in self._outfit_items()]
+        added = 0
+        for a in assets:
+            if a in existing:
+                continue
+            item = QtWidgets.QTreeWidgetItem([OE.short_name(a), ""])
+            item.setData(0, Qt.UserRole, a)
+            item.setToolTip(0, a)
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(0, Qt.Checked)
+            self.outfit_tree.addTopLevelItem(item)
+            combo = QtWidgets.QComboBox()
+            combo.setEditable(True)
+            combo.addItems([""] + joints)
+            combo.setCurrentText(OE.bone_for_asset(a, rules))
+            combo.setProperty("manual", False)
+            combo.setToolTip("Xuong dung lam goc toa do cho asset nay")
+            self.outfit_tree.setItemWidget(item, 1, combo)
+            combo.activated.connect(lambda _=0, c=combo, it=item: self._outfit_bone_edited(c, it))
+            combo.lineEdit().editingFinished.connect(lambda c=combo, it=item: self._outfit_bone_edited(c, it))
+            self._outfit_mark(item)
+            added += 1
+        self._outfit_info("Added %d asset(s), %d in list" % (added, self.outfit_tree.topLevelItemCount()))
+
+    def _outfit_bone_edited(self, combo, item):
+        combo.setProperty("manual", True)        # chinh tay -> khong bi quy tac ghi de
+        self._outfit_mark(item)
+
+    def _outfit_reapply_rules(self):
+        from . import outfit_export as OE
+        rules = self._outfit_rules()
+        for it in self._outfit_items():
+            combo = self._outfit_combo(it)
+            if combo is not None and not combo.property("manual"):
+                combo.setCurrentText(OE.bone_for_asset(it.data(0, Qt.UserRole), rules))
+                self._outfit_mark(it)
+
+    def _outfit_add_selected(self):
+        from . import outfit_export as OE
+        assets = OE.assets_from_selection()
+        if not assets:
+            cmds.warning("Select mesh objects (or groups) first!")
+            return
+        self._outfit_add_assets(assets)
+
+    def _outfit_scan(self):
+        from . import outfit_export as OE
+        assets = OE.assets_from_scene(self._outfit_rules())
+        if not assets:
+            self._outfit_info("No mesh in scene matches the rules")
+            return
+        self._outfit_add_assets(assets)
+
+    def _outfit_remove(self):
+        for it in self.outfit_tree.selectedItems():
+            self.outfit_tree.takeTopLevelItem(self.outfit_tree.indexOfTopLevelItem(it))
+
+    def _outfit_clear(self):
+        self.outfit_tree.clear()
+        self._outfit_info("")
+
+    def _outfit_select_node(self, item, col=0):
+        node = item.data(0, Qt.UserRole)
+        if cmds.objExists(node):
+            cmds.select(node, replace=True)
+
+    def _outfit_info(self, text):
+        self.lbl_outfit.setVisible(bool(text))
+        self.lbl_outfit.setText(text)
+
+    def _outfit_export(self):
+        from . import outfit_export as OE
+        folder = self.f_outfit_dir.text().strip()
+        if not folder or not os.path.isdir(folder):
+            self._outfit_browse()
+            folder = self.f_outfit_dir.text().strip()
+            if not folder:
+                return
+        items = []
+        for it in self._outfit_items():
+            if it.checkState(0) == Qt.Checked:
+                items.append((it.data(0, Qt.UserRole), self._outfit_combo(it).currentText().strip()))
+        if not items:
+            cmds.warning("Nothing ticked to export!")
+            return
+        QtWidgets.QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            done, skipped = OE.export_items(items, folder)
+        finally:
+            QtWidgets.QApplication.restoreOverrideCursor()
+        for it in self._outfit_items():
+            self._outfit_mark(it)
+        msg = "Exported %d FBX" % len(done)
+        if skipped:
+            msg += "  |  skipped %d (see Script Editor)" % len(skipped)
+        self._outfit_info(msg)
 
     # -- AUTO ALIGN AXIS --------------------------------------
     def _do_align(self):

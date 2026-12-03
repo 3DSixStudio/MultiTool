@@ -16,7 +16,7 @@ _ICON_MAP = {
     # tabs
     "tab_model":   (["out_mesh.png", "polyCube.png"], None, "text:M", (80, 140, 220)),
     "tab_rename":  (["quickRename.png", "renamePreset.png"], None, "text:Ab", (90, 190, 130)),
-    "tab_render":  (["out_camera.png", "render.png"], None, "text:R", (220, 150, 60)),
+    "tab_render":  (["fileSave.png", "out_camera.png"], "SP_DialogSaveButton", "text:E", (220, 150, 60)),
     "tab_anim":    (["out_animCurveTA.png", "timeplay.png"], "SP_MediaPlay", "text:A", (110, 190, 110)),
     # sections
     "sec_clean":   (["DeleteHistory.png"], None, "text:C", (200, 90, 90)),
@@ -53,6 +53,10 @@ _ICON_MAP = {
     "assign":      (["out_lambert.png"], None, "text:As", (200, 240, 210)),
     "loc2grp":     (["out_locator.png", "locator.png"], None, "text:L", (230, 220, 160)),
     "row_del":     ([], None, "text:-", (240, 200, 170)),
+    "row_add":     ([], None, "text:+", (170, 230, 170)),
+    "sec_outfit":  (["out_joint.png", "kinJoint.png"], None, "text:J", (220, 180, 90)),
+    "bone":        (["out_joint.png", "kinJoint.png"], None, "text:J", (230, 210, 160)),
+    "folder":      (["fileOpen.png", "folder-open.png"], "SP_DirOpenIcon", "text:F", (230, 210, 150)),
     "camera":      (["out_camera.png"], None, "text:Cm", (200, 220, 240)),
     "duplicate":   (["out_transform.png"], None, "text:Dp", (210, 240, 210)),
     "export":      (["fileSave.png"], "SP_DialogSaveButton", "text:Ex", (250, 220, 180)),

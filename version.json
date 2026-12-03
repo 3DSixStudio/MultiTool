@@ -1,12 +1,13 @@
 {
-  "version": "2.6.1",
-  "changelog": "Sua loi ten group co dau cach / dau tieng Viet o Create Locators",
+  "version": "2.7.0",
+  "changelog": "Doi tab Render thanh Export. Them Outfit Export (Bone Local): asset ve local cua xuong theo tien to ten, moi asset 1 FBX, scene giu nguyen",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
     "multitool/config.py",
     "multitool/core.py",
     "multitool/icons.py",
+    "multitool/outfit_export.py",
     "multitool/picker.py",
     "multitool/prefs.py",
     "multitool/qt.py",

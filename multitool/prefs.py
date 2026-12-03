@@ -20,3 +20,20 @@ def set_int(name, value):
         cmds.optionVar(intValue=(_PREFIX + name, int(value)))
     except Exception:
         pass
+
+
+def get_str(name, default=""):
+    key = _PREFIX + name
+    try:
+        if cmds.optionVar(exists=key):
+            return str(cmds.optionVar(q=key))
+    except Exception:
+        pass
+    return default
+
+
+def set_str(name, value):
+    try:
+        cmds.optionVar(stringValue=(_PREFIX + name, str(value)))
+    except Exception:
+        pass

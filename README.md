@@ -1,6 +1,6 @@
 # MultiTool Ultimate (Maya 2022 – 2026)
 
-Tool Maya gồm 5 tab: **Model**, **Material**, **Rename**, **Render**, **Anim**. Tool chạy được trên PySide2 (Maya 2022–2024) và PySide6 (Maya 2025–2026), và tự cập nhật từ GitHub.
+Tool Maya gồm 5 tab: **Model**, **Material**, **Rename**, **Export**, **Anim**. Tool chạy được trên PySide2 (Maya 2022–2024) và PySide6 (Maya 2025–2026), và tự cập nhật từ GitHub.
 
 ## Cài đặt (chỉ 1 lệnh)
 
@@ -55,9 +55,10 @@ multitool/
   core.py             toàn bộ hàm fn_* (logic)
   picker.py           Material Picker (lấy / gán material, chọn face cùng material)
   align.py            Auto Align Axis (cần numpy, Maya 2022 tự hỏi cài)
+  outfit_export.py    Outfit Export: đưa asset về local của xương (Head / Chest / Root), mỗi asset 1 FBX
   shelf.py            nút trên shelf + icon riêng (resources/multitool_shelf.png)
   prefs.py            nhớ tab / section đóng mở / kích thước cửa sổ
-  ui.py               cửa sổ chính (5 tab: Model, Material, Rename, Render, Anim)
+  ui.py               cửa sổ chính (5 tab: Model, Material, Rename, Export, Anim)
   updater.py          kiểm tra + tải bản mới
 tools/make_manifest.py
 ```
