@@ -452,9 +452,128 @@ class MultiToolWindow(QtWidgets.QDialog):
         lay.addWidget(g)
 
         lay.addWidget(self._section_outfit())
+        lay.addWidget(self._section_rbxmap())
 
         lay.addStretch()
         return w
+
+    # -- SECTION: ROBLOX MAP -> MAYA ---------------------------
+    def _rbx_path_row(self, key, placeholder, tip, is_dir, filt=""):
+        from . import roblox_map as RM
+        row = QtWidgets.QHBoxLayout()
+        row.setSpacing(4)
+        f = QtWidgets.QLineEdit(RM.load(key))
+        f.setPlaceholderText(placeholder)
+        f.setToolTip(tip)
+        b = btn("", NEUTRAL, 26, tip, icon="folder")
+        b.setFixedWidth(34)
+        row.addWidget(f, 1)
+        row.addWidget(b)
+
+        def browse():
+            start = f.text().strip() or RM.load("rbxmx")
+            start = start if os.path.isdir(start) else os.path.dirname(start)
+            if is_dir:
+                res = QtWidgets.QFileDialog.getExistingDirectory(self, placeholder, start)
+            else:
+                res = QtWidgets.QFileDialog.getOpenFileName(self, placeholder, start, filt)[0]
+            if res:
+                f.setText(os.path.normpath(res))
+                RM.save(key, f.text())
+                if key == "rbxmx":
+                    self._rbx_autofill(force=True)
+        b.clicked.connect(browse)
+        f.editingFinished.connect(lambda: RM.save(key, f.text().strip()))
+        return row, f
+
+    def _section_rbxmap(self):
+        g, gl = section("Roblox Map -> Maya", collapsed=False, icon="sec_map", key="rbxmap")
+        gl.addWidget(label("Chon file .rbxmx (OBJ + thu muc texture cung ten se tu dien). Bam Build: "
+                           "dung mesh that, nhuom texture nhu Studio, xoa mat trung, gop theo phong, "
+                           "ha luoi mesh nang, roi import vao scene.", italic=True))
+        r, self.f_rbx_file = self._rbx_path_row("rbxmx", "Map .rbxmx", "File map xuat tu Roblox Studio", False,
+                                                "Roblox model (*.rbxmx)")
+        gl.addLayout(r)
+        r, self.f_rbx_obj = self._rbx_path_row("obj", "OBJ tu RobloxVCExport (tuy chon)",
+                                               "Co OBJ -> MeshPart / cay / do dac dung mesh that", False,
+                                               "OBJ (*.obj)")
+        gl.addLayout(r)
+        r, self.f_rbx_tex = self._rbx_path_row("tex", "Thu muc texture (tuy chon)",
+                                               "Anh dat ten theo asset id, vd 9424540217.png", True)
+        gl.addLayout(r)
+        r, self.f_rbx_out = self._rbx_path_row("out", "Thu muc xuat", "FBX + textures se duoc luu o day", True)
+        gl.addLayout(r)
+        self.chk_rbx_import = QtWidgets.QCheckBox("Import vao scene sau khi dung")
+        self.chk_rbx_import.setChecked(True)
+        gl.addWidget(self.chk_rbx_import)
+        self.b_rbx_build = btn("Build Map", WARN, 34,
+                               "Chay nen khoang 1-3 phut, Maya van dung duoc. Xem tien do o dong ben duoi.",
+                               icon="export")
+        gl.addWidget(self.b_rbx_build)
+        self.lbl_rbx = label("", color="#9fc59f")
+        self.lbl_rbx.setWordWrap(True)
+        self.lbl_rbx.setVisible(False)
+        gl.addWidget(self.lbl_rbx)
+        self.b_rbx_build.clicked.connect(self._rbx_build)
+        self.f_rbx_file.editingFinished.connect(lambda: self._rbx_autofill(force=False))
+        return g
+
+    def _rbx_autofill(self, force=False):
+        from . import roblox_map as RM
+        path = self.f_rbx_file.text().strip()
+        if not path or not os.path.isfile(path):
+            return
+        obj, tex, out = RM.guess_inputs(path)
+        for f, val, key in ((self.f_rbx_obj, obj, "obj"), (self.f_rbx_tex, tex, "tex"),
+                            (self.f_rbx_out, out, "out")):
+            if val and (force or not f.text().strip()):
+                f.setText(os.path.normpath(val))
+                RM.save(key, f.text())
+
+    def _rbx_info(self, text, color="#9fc59f"):
+        if not isValid(self):
+            return
+        self.lbl_rbx.setVisible(bool(text))
+        self.lbl_rbx.setStyleSheet("color: %s;" % color)
+        self.lbl_rbx.setText(text)
+
+    def _rbx_build(self):
+        from . import roblox_map as RM
+        rbx = self.f_rbx_file.text().strip()
+        if not rbx or not os.path.isfile(rbx):
+            cmds.warning("Chon file .rbxmx truoc!")
+            return
+        self._rbx_autofill(force=False)
+        out = self.f_rbx_out.text().strip() or RM.guess_inputs(rbx)[2]
+        self.f_rbx_out.setText(out)
+        for key, f in (("rbxmx", self.f_rbx_file), ("obj", self.f_rbx_obj), ("tex", self.f_rbx_tex),
+                       ("out", self.f_rbx_out)):
+            RM.save(key, f.text().strip())
+        if not os.path.isdir(out):
+            os.makedirs(out)
+
+        def on_log(s):
+            self._rbx_info("Dang dung...  " + s, "#d8c27a")
+
+        def on_done(ok, res, rep, dt):
+            if not isValid(self):
+                return
+            self.b_rbx_build.setEnabled(True)
+            if ok:
+                tris = (rep or {}).get("output_tris", "?")
+                ph = len((rep or {}).get("placeholders", []))
+                msg = "Xong (%ds): %s  |  %s tris" % (dt, os.path.basename(res or ""), tris)
+                if ph:
+                    msg += "  |  %d hop tam (xem build_report.json)" % ph
+                self._rbx_info(msg)
+            else:
+                self._rbx_info("Loi: %s (xem Script Editor)" % res, "#e08a8a")
+
+        started = RM.build_async(rbx, out, self.f_rbx_obj.text().strip(), self.f_rbx_tex.text().strip(),
+                                 self.chk_rbx_import.isChecked(), on_log, on_done)
+        if started:
+            self.b_rbx_build.setEnabled(False)
+            self._rbx_info("Dang dung... (chay nen, Maya van dung binh thuong)", "#d8c27a")
 
     # -- SECTION: OUTFIT EXPORT (Bone Local) ------------------
     def _section_outfit(self):

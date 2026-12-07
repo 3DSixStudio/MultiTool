@@ -27,6 +27,14 @@ Những lần sau chỉ cần bấm nút MultiTool trên shelf, hoặc chạy:
 import multitool; multitool.run()
 ```
 
+## Roblox Map -> Maya (tab Export)
+
+1. Chọn file `.rbxmx`. Nếu cạnh nó có `<tên>.obj` (từ RobloxVCExport) và thư mục `<tên>_textures`, tool tự điền.
+2. Bấm **Build Map**. Tool chạy nền khoảng 1–3 phút, trong lúc đó Maya vẫn dùng bình thường. Xong là map tự import vào scene.
+3. Kết quả lưu ở `<tên>_clean/`: FBX, OBJ dự phòng, `textures/` (đã nhuộm tint như Studio), `build_report.json`.
+
+Cần numpy. Maya 2025/2026 có sẵn; với Maya 2022, tool sẽ hỏi và tự cài.
+
 ## Cập nhật
 
 - Mỗi lần mở, tool tự kiểm tra GitHub ở nền. Nếu có bản mới, một thanh xanh hiện ra kèm nút **Update Now**.
@@ -56,6 +64,8 @@ multitool/
   picker.py           Material Picker (lấy / gán material, chọn face cùng material)
   align.py            Auto Align Axis (cần numpy, Maya 2022 tự hỏi cài)
   outfit_export.py    Outfit Export: đưa asset về local của xương (Head / Chest / Root), mỗi asset 1 FBX
+  roblox_map.py       Roblox Map -> Maya: chạy builder ở nền rồi import FBX vào scene
+  roblox_map_build.py dựng map từ .rbxmx (+ OBJ RobloxVCExport + texture): dọn trùng mặt, gộp phòng, hạ lưới
   shelf.py            nút trên shelf + icon riêng (resources/multitool_shelf.png)
   prefs.py            nhớ tab / section đóng mở / kích thước cửa sổ
   ui.py               cửa sổ chính (5 tab: Model, Material, Rename, Export, Anim)

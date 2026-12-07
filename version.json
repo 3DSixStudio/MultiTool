@@ -1,6 +1,6 @@
 {
-  "version": "2.7.0",
-  "changelog": "Doi tab Render thanh Export. Them Outfit Export (Bone Local): asset ve local cua xuong theo tien to ten, moi asset 1 FBX, scene giu nguyen",
+  "version": "2.8.0",
+  "changelog": "Them Roblox Map -> Maya (tab Export): chon .rbxmx, bam Build Map la dung + don map va import vao scene, khong can chay script ngoai",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
@@ -12,6 +12,8 @@
     "multitool/prefs.py",
     "multitool/qt.py",
     "multitool/resources/multitool_shelf.png",
+    "multitool/roblox_map.py",
+    "multitool/roblox_map_build.py",
     "multitool/shelf.py",
     "multitool/ui.py",
     "multitool/updater.py",
