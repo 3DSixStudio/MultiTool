@@ -501,6 +501,12 @@ class MultiToolWindow(QtWidgets.QDialog):
         r, self.f_rbx_tex = self._rbx_path_row("tex", "Thu muc texture (tuy chon)",
                                                "Anh dat ten theo asset id, vd 9424540217.png", True)
         gl.addLayout(r)
+        r, self.f_rbx_mat = self._rbx_path_row("mattex", "Van tuong / san (tuy chon)",
+                                               "Thu muc anh van (vd Poly Haven: laminate_floor_02, floor_tiles_04, "
+                                               "dirty_carpet, beige_wall_001, concrete_floor_worn_001).\n"
+                                               "Tuong/san theo Material (Wood, CeramicTiles, Carpet, Plaster, Concrete) "
+                                               "se duoc gan van, mau van lay theo mau part nhu Studio.", True)
+        gl.addLayout(r)
         r, self.f_rbx_out = self._rbx_path_row("out", "Thu muc xuat", "FBX + textures se duoc luu o day", True)
         gl.addLayout(r)
         self.chk_rbx_import = QtWidgets.QCheckBox("Import vao scene sau khi dung")
@@ -525,7 +531,7 @@ class MultiToolWindow(QtWidgets.QDialog):
             return
         obj, tex, out = RM.guess_inputs(path)
         for f, val, key in ((self.f_rbx_obj, obj, "obj"), (self.f_rbx_tex, tex, "tex"),
-                            (self.f_rbx_out, out, "out")):
+                            (self.f_rbx_mat, RM.guess_mattex(path), "mattex"), (self.f_rbx_out, out, "out")):
             if val and (force or not f.text().strip()):
                 f.setText(os.path.normpath(val))
                 RM.save(key, f.text())
@@ -547,7 +553,7 @@ class MultiToolWindow(QtWidgets.QDialog):
         out = self.f_rbx_out.text().strip() or RM.guess_inputs(rbx)[2]
         self.f_rbx_out.setText(out)
         for key, f in (("rbxmx", self.f_rbx_file), ("obj", self.f_rbx_obj), ("tex", self.f_rbx_tex),
-                       ("out", self.f_rbx_out)):
+                       ("mattex", self.f_rbx_mat), ("out", self.f_rbx_out)):
             RM.save(key, f.text().strip())
         if not os.path.isdir(out):
             os.makedirs(out)
@@ -570,7 +576,8 @@ class MultiToolWindow(QtWidgets.QDialog):
                 self._rbx_info("Loi: %s (xem Script Editor)" % res, "#e08a8a")
 
         started = RM.build_async(rbx, out, self.f_rbx_obj.text().strip(), self.f_rbx_tex.text().strip(),
-                                 self.chk_rbx_import.isChecked(), on_log, on_done)
+                                 self.chk_rbx_import.isChecked(), on_log, on_done,
+                                 mattex=self.f_rbx_mat.text().strip())
         if started:
             self.b_rbx_build.setEnabled(False)
             self._rbx_info("Dang dung... (chay nen, Maya van dung binh thuong)", "#d8c27a")

@@ -1,6 +1,6 @@
 {
   "version": "2.8.0",
-  "changelog": "Them Roblox Map -> Maya (tab Export): chon .rbxmx, bam Build Map la dung + don map va import vao scene, khong can chay script ngoai",
+  "changelog": "Them Roblox Map -> Maya (tab Export): chon .rbxmx, bam Build Map la dung + don map va import vao scene; tuy chon gan van tuong/san theo Material",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",

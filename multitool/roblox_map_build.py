@@ -19,6 +19,23 @@ _ARGV = globals().get("_ARGV") or sys.argv[1:]
 _args = [a for a in _ARGV if not a.startswith("--")]
 _opts = dict(a[2:].split("=", 1) for a in _ARGV if a.startswith("--") and "=" in a)
 OUT_NAME = _opts.get("name", "Ball_clean")
+MATTEX_DIR = _opts.get("mattex")    # thu muc anh van vat lieu (Poly Haven ...) de lam dep tuong/san
+
+# Material Roblox -> (anh van, so stud moi lan lap). Ten anh khong co duoi; tim <ten>*.jpg/png trong MATTEX_DIR
+MATTEX_BY_MAT = {
+    "Wood": ("laminate_floor_02", 6.0), "WoodPlanks": ("laminate_floor_02", 6.0),
+    "CeramicTiles": ("floor_tiles_04", 4.0), "Marble": ("floor_tiles_04", 6.0),
+    "Carpet": ("dirty_carpet", 4.0), "Fabric": ("dirty_carpet", 4.0),
+    "Plaster": ("beige_wall_001", 8.0),
+    "Concrete": ("concrete_floor_worn_001", 8.0), "Pavement": ("concrete_floor_worn_001", 8.0),
+}
+# ten part -> anh van (uu tien hon material), cho cac part SmoothPlastic nhung la san/tuong
+MATTEX_BY_NAME = [("FloorTile", "CeramicTiles"), ("FloorCarpet", "Carpet"), ("FloorWood", "Wood"),
+                  ("FloorUp", "Wood"), ("Ceiling", "Plaster"), ("Drywall", "Plaster"), ("Slab", "Concrete"),
+                  ("Wainscot", "CeramicTiles"), ("Backsplash", "CeramicTiles")]
+# chi lam dep tuong / san: cac nhom cau truc cua nha + san ngoai troi
+MATTEX_GROUPS = ("Floors", "InteriorWalls", "ExteriorWalls", "Stairs", "Garage")
+MATTEX_OUTSIDE_NAMES = ("Deck", "Patio", "Slab", "Walk", "Driveway", "PoolWall", "PoolFloor", "Waterline")
 SRC, OUT = _args[0], _args[1]
 ASSETS = _args[2] if len(_args) > 2 else None
 OBJ_SRC = _opts.get("obj")          # OBJ xuat tu RobloxVCExport (co du mesh that)
@@ -271,6 +288,34 @@ def mat_tex(tid, tint, transp, base_color=None):
     return key
 
 
+def mat_mattex(texname, color, transp):
+    key = f"MT_{texname}_{hexc(color)}" + (f"_T{int(round(transp * 100))}" if transp > 0.001 else "")
+    if key not in mats:
+        mats[key] = {"color": color, "tex": texname, "tint": color, "transp": transp, "rmat": "MatTex",
+                     "mattex": True}
+    return key
+
+
+def mattex_for_part(pid):
+    """-> (texname, studs) neu part la tuong/san can lam dep, nguoc lai None."""
+    if not MATTEX_DIR:
+        return None
+    pl = path_list(pid)
+    nm = pl[-1]
+    in_house = len(pl) > 3 and pl[2] == "House" and pl[3] in MATTEX_GROUPS
+    outside_floor = len(pl) > 3 and pl[2] == "Outside" and any(k in nm for k in MATTEX_OUTSIDE_NAMES)
+    if not (in_house or outside_floor):
+        return None
+    mname = None
+    for key, mm in MATTEX_BY_NAME:
+        if key.lower() in nm.lower():
+            mname = mm
+            break
+    if mname is None:
+        mname = MATERIALS.get(items[pid]["p"].get("Material", 256))
+    return MATTEX_BY_MAT.get(mname)
+
+
 def mat_missing(aid):
     key = f"MISSING_MESH_{aid}"
     if key not in mats:
@@ -310,7 +355,7 @@ def box_faces(center, R, size, pid, matfor, texinfo):
         ti = texinfo(fid)
         if ti:
             mk, kind, prm = ti
-            if kind == "tile":
+            if kind in ("tile", "mtile"):
                 su, sv, ou, ov = prm
                 au = u_w / su; bu = (-np.dot(origin, u_w) + ou) / su
                 av = -v_w / sv; bv = -(-np.dot(origin, v_w) + ov) / sv
@@ -319,7 +364,7 @@ def box_faces(center, R, size, pid, matfor, texinfo):
                 au = u_w / W; bu = -np.dot(origin, u_w) / W
                 av = -v_w / H; bv = 1 + np.dot(origin, v_w) / H
             out.append({"pts": pts, "uvm": (au, bu, av, bv), "nrm": n_w, "smooth": None,
-                        "mat": mk, "part": pid, "planar": True, "tex": True, "fid": fid,
+                        "mat": mk, "part": pid, "planar": True, "tex": kind != "mtile", "fid": fid,
                         "thick": 2 * hs[ax]})
         else:
             W, H = max(2 * hs[ua], 1e-6), max(2 * hs[va], 1e-6)
@@ -519,9 +564,13 @@ for r in part_list:
     bm_list = child_of(r, {"BlockMesh", "CylinderMesh"})
     sa = child_of(r, {"SurfaceAppearance"})
 
-    def texinfo_for(fid, texs=texs, transp=transp):
+    mt_info = mattex_for_part(pid) if cls in ("Part", "WedgePart") else None
+
+    def texinfo_for(fid, texs=texs, transp=transp, mt_info=mt_info, color=color):
         cand = [t for t in texs if t["p"].get("Face", 5) == fid]
         if not cand:
+            if mt_info:
+                return mat_mattex(mt_info[0], color, transp), "mtile", (mt_info[1], mt_info[1], 0, 0)
             return None
         t = max(cand, key=lambda t: t["p"].get("ZIndex", 1))
         tid = asset_id(t["uris"].get("TextureContent") or t["uris"].get("TextureID") or t["uris"].get("Texture"))
@@ -1515,6 +1564,55 @@ def _qt_tint(src, dst, tint):
     except Exception:
         return False
 
+
+
+def _find_mattex(name):
+    if not MATTEX_DIR:
+        return None
+    for f in sorted(os.listdir(MATTEX_DIR)):
+        if f.lower().startswith(name.lower()) and f.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+            return os.path.join(MATTEX_DIR, f)
+    return None
+
+
+DETAIL_STRENGTH = float(_opts.get("detail", 0.8))
+
+
+def _bake_detail(src, dst, tint, size=512):
+    """Anh van -> chi giu do sang (detail), nhan voi mau part nhu Studio lam voi Material."""
+    try:
+        from PIL import Image
+        g = np.asarray(Image.open(src).convert("L").resize((size, size), Image.LANCZOS), dtype=float)
+        d = 1.0 + (g / max(g.mean(), 1.0) - 1.0) * DETAIL_STRENGTH
+        rgb = np.clip(d[:, :, None] * np.array(tint, float)[None, None, :], 0, 255).astype(np.uint8)
+        Image.fromarray(rgb, "RGB").save(dst)
+        return True
+    except ImportError:
+        pass
+    try:
+        try:
+            from PySide6 import QtGui
+        except ImportError:
+            from PySide2 import QtGui
+        img = QtGui.QImage(src).scaled(size, size).convertToFormat(QtGui.QImage.Format_RGB32)
+        w, h = img.width(), img.height()
+        ptr = img.bits()
+        try:
+            ptr.setsize(w * h * 4)
+        except Exception:
+            pass
+        a = np.frombuffer(ptr, dtype=np.uint8).reshape(h, w, 4).astype(float)
+        g = a[:, :, 2] * 0.299 + a[:, :, 1] * 0.587 + a[:, :, 0] * 0.114
+        d = 1.0 + (g / max(g.mean(), 1.0) - 1.0) * DETAIL_STRENGTH
+        out = np.zeros((h, w, 4), np.uint8)
+        out[:, :, 2] = np.clip(d * tint[0], 0, 255); out[:, :, 1] = np.clip(d * tint[1], 0, 255)
+        out[:, :, 0] = np.clip(d * tint[2], 0, 255); out[:, :, 3] = 255
+        q = QtGui.QImage(out.tobytes(), w, h, w * 4, QtGui.QImage.Format_RGB32)
+        return q.save(dst)
+    except Exception as e:
+        print("Khong nhuom duoc van", src, e)
+        return False
+
 # =============================================================== textures
 tex_dir = os.path.join(OUT, "textures"); os.makedirs(tex_dir, exist_ok=True)
 tex_files = {}
@@ -1527,6 +1625,15 @@ for k, m in mats.items():
         continue
     tint = m.get("tint", (255, 255, 255))
     fn = f"{m['tex']}.png" if tuple(tint) == (255, 255, 255) else f"{m['tex']}_{hexc(tint)}.png"
+    if m.get("mattex"):
+        fn = f"MT_{m['tex']}_{hexc(tint)}.png"
+        dst = os.path.join(tex_dir, fn)
+        srcm = _find_mattex(m["tex"])
+        if srcm and not os.path.exists(dst):
+            _bake_detail(srcm, dst, tint)
+        if os.path.exists(dst):
+            tex_files[k] = "textures/" + fn
+        continue
     src = texture_file(m["tex"])
     dst = os.path.join(tex_dir, fn)
     if src and not os.path.exists(dst):

@@ -19,7 +19,8 @@ from . import prefs
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 BUILDER = os.path.join(_HERE, "roblox_map_build.py")
-_KEYS = {"rbxmx": "rbxmap_rbxmx", "obj": "rbxmap_obj", "tex": "rbxmap_tex", "out": "rbxmap_out"}
+_KEYS = {"rbxmx": "rbxmap_rbxmx", "obj": "rbxmap_obj", "tex": "rbxmap_tex", "out": "rbxmap_out",
+         "mattex": "rbxmap_mattex"}
 _job = {"running": False}
 
 
@@ -49,6 +50,15 @@ def guess_inputs(rbxmx):
     return obj, tex, out
 
 
+def guess_mattex(rbxmx):
+    folder = os.path.dirname(rbxmx)
+    for cand in ("room_textures", "material_textures", "mattex"):
+        p = os.path.join(folder, cand)
+        if os.path.isdir(p):
+            return p
+    return ""
+
+
 def ensure_numpy():
     try:
         import numpy  # noqa: F401
@@ -62,7 +72,7 @@ def is_running():
     return _job["running"]
 
 
-def build_async(rbxmx, out_dir, obj="", tex="", do_import=True, on_log=None, on_done=None):
+def build_async(rbxmx, out_dir, obj="", tex="", do_import=True, on_log=None, on_done=None, mattex=""):
     """Chay builder o thread nen. on_log(text), on_done(ok, fbx_or_error, report) goi tren main thread."""
     if _job["running"]:
         cmds.warning("Roblox Map: dang dung map khac, doi chut.")
@@ -76,6 +86,8 @@ def build_async(rbxmx, out_dir, obj="", tex="", do_import=True, on_log=None, on_
         argv.append("--obj=" + obj)
     if tex and os.path.isdir(tex):
         argv.append("--tex=" + tex)
+    if mattex and os.path.isdir(mattex):
+        argv.append("--mattex=" + mattex)
 
     def log(*a, **k):
         msg = " ".join(str(x) for x in a)
