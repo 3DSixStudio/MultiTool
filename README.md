@@ -32,7 +32,8 @@ import multitool; multitool.run()
 1. Chọn file `.rbxmx`. Nếu cạnh nó có `<tên>.obj` (từ RobloxVCExport) và thư mục `<tên>_textures`, tool tự điền.
 2. Bấm **Build Map**. Tool chạy nền khoảng 1–3 phút, trong lúc đó Maya vẫn dùng bình thường. Xong là map tự import vào scene.
 3. (Tuỳ chọn) Ô **Vân tường / sàn**: thư mục ảnh vân (mặc định tìm `room_textures` cạnh file map). Tường/sàn theo Material (Wood, CeramicTiles, Carpet, Plaster, Concrete) sẽ được gắn vân, màu lấy theo màu part như Studio.
-4. Kết quả lưu ở `<tên>_clean/`: FBX, OBJ dự phòng, `textures/` (đã nhuộm tint như Studio), `build_report.json`.
+4. Các ô tick: **Texture cartoon** (tự vẽ vân gỗ, gạch, ngói, cỏ… theo Material, nhuộm theo màu part), **Mỗi asset 1 object** (giữ cây thư mục như Studio, không gộp cả phòng), **Thêm cửa** (dựng cánh cửa cho ô cửa còn trống).
+5. Kết quả lưu ở `<tên>_clean/`: FBX, OBJ dự phòng, `textures/` (đã nhuộm tint như Studio), `build_report.json`.
 
 Cần numpy. Maya 2025/2026 có sẵn; với Maya 2022, tool sẽ hỏi và tự cài.
 

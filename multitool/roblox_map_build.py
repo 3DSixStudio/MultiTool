@@ -265,6 +265,153 @@ def texture_file(aid):
     return f if f and os.path.exists(f) else None
 
 
+
+# =============================================================== cartoon textures (tu ve, khong can tai)
+STYLE = _opts.get("style", "")        # "cartoon" -> moi Material co van cartoon tu ve
+CARTOON_BY_MAT = {
+    "Wood": ("planks", 4.0), "WoodPlanks": ("planks", 4.0), "CeramicTiles": ("tiles", 4.0),
+    "Marble": ("tiles", 6.0), "Carpet": ("carpet", 4.0), "Fabric": ("carpet", 3.0),
+    "Plaster": ("plaster", 8.0), "Concrete": ("concrete", 8.0), "Pavement": ("concrete", 8.0),
+    "Asphalt": ("concrete", 10.0), "Limestone": ("concrete", 8.0), "Brick": ("brick", 6.0),
+    "RoofShingles": ("shingles", 6.0), "ClayRoofTiles": ("shingles", 6.0),
+    "Grass": ("grass", 8.0), "LeafyGrass": ("grass", 8.0), "Ground": ("grass", 8.0), "Mud": ("grass", 8.0),
+    "Sand": ("sand", 6.0), "Snow": ("sand", 8.0), "Salt": ("sand", 6.0),
+    "Slate": ("stone", 6.0), "Granite": ("stone", 6.0), "Cobblestone": ("stone", 5.0),
+    "Pebble": ("stone", 4.0), "Rock": ("stone", 6.0), "Basalt": ("stone", 6.0), "Sandstone": ("stone", 6.0),
+    "Metal": ("metal", 4.0), "DiamondPlate": ("metal", 4.0), "CorrodedMetal": ("metal", 4.0),
+}
+_cartoon_cache = {}
+
+
+def _tnoise(S, scale, rng):
+    """Nhieu tuan hoan (lap lien mach) bang loc FFT."""
+    f = np.fft.fftfreq(S)
+    k = np.exp(-((f[:, None] ** 2 + f[None, :] ** 2) * (scale ** 2) * 30))
+    n = np.real(np.fft.ifft2(np.fft.fft2(rng.normal(0, 1, (S, S))) * k))
+    return n / (np.abs(n).max() + 1e-9)
+
+
+def _box(a, x0, x1, y0, y1, v):
+    a[y0:y1, x0:x1] = v
+
+
+def cartoon_detail(kind, S=512):
+    """Anh do sang ~1.0 (nhan voi mau part). Net don gian, vien ro, kieu cartoon."""
+    if kind in _cartoon_cache:
+        return _cartoon_cache[kind]
+    rng = np.random.default_rng(7)
+    a = np.ones((S, S))
+    yy, xx = np.mgrid[0:S, 0:S]
+    if kind == "planks":
+        rows = 4; h = S // rows
+        for r in range(rows):
+            off = (r * 37 % 4) * S // 4
+            cuts = [(off + j * S // 2) % S for j in range(2)]
+            for j in range(2):
+                x0 = cuts[j]; L = S // 2
+                tone = 0.93 + 0.11 * rng.random()
+                xs = (np.arange(L) + x0) % S
+                a[r * h:(r + 1) * h][:, xs] = tone
+            a[r * h:r * h + 3, :] *= 1.08                       # canh sang tren
+            a[(r + 1) * h - 4:(r + 1) * h, :] = 0.55            # vien toi
+            for c in cuts:
+                a[r * h:(r + 1) * h, max(c - 2, 0):c + 2] = 0.55
+        a *= 1 + 0.035 * np.sin(xx / 9.0 + 6 * _tnoise(S, 3, rng))
+    elif kind == "tiles":
+        n = 4; w = S // n
+        for i in range(n):
+            for j in range(n):
+                _box(a, i * w, (i + 1) * w, j * w, (j + 1) * w, 0.97 + 0.06 * rng.random())
+        m = (xx % w < 6) | (yy % w < 6)
+        hl = ((xx % w >= 6) & (xx % w < 10)) | ((yy % w >= 6) & (yy % w < 10))
+        sh = (xx % w >= w - 4) | (yy % w >= w - 4)
+        a[hl] *= 1.08; a[sh] *= 0.9; a[m] = 0.62
+    elif kind == "brick":
+        rows = 8; h = S // rows; L = S // 4
+        for r in range(rows):
+            off = (L // 2) * (r % 2)
+            for j in range(5):
+                x0 = j * L - off
+                tone = 0.9 + 0.14 * rng.random()
+                xs = np.arange(x0, x0 + L) % S
+                a[r * h:(r + 1) * h][:, xs] = tone
+                a[r * h:(r + 1) * h, [(x0) % S, (x0 + 1) % S, (x0 + 2) % S, (x0 + 3) % S, (x0 + 4) % S]] = 1.3
+            a[r * h:r * h + 5, :] = 1.3
+            a[r * h + 5:r * h + 8, :] *= 1.06
+    elif kind == "shingles":
+        rows = 8; h = S // rows; w = S // 8
+        for r in range(rows):
+            off = (w // 2) * (r % 2)
+            band = a[r * h:(r + 1) * h]
+            t = np.linspace(0.86, 1.06, h)[:, None]
+            band *= t
+            lx = (np.arange(S) + off) % w
+            for y in range(h):
+                yy_ = y / h
+                edge = (lx < 3) | (lx > w - 3)
+                band[y, edge & (yy_ > 0.25)] = 0.6
+            arc = np.abs(((np.arange(S) + off) % w) - w / 2) / (w / 2)
+            bottom = (h - 4 - (arc ** 2) * 10).astype(int)
+            for x in range(S):
+                band[max(bottom[x], 0):, x] = 0.6
+        a = np.clip(a, 0.5, 1.15)
+    elif kind == "grass":
+        a += 0.05 * _tnoise(S, 6, rng)
+        for _ in range(140):
+            cx, cy = rng.integers(0, S, 2); hgt = rng.integers(10, 18)
+            for b in (-1, 0, 1):
+                for t in range(hgt):
+                    x = (cx + b * t // 3) % S; y = (cy - t) % S
+                    a[y, x] = 0.78 if t < hgt - 3 else 1.1
+                    a[y, (x + 1) % S] = 0.82
+    elif kind == "stone":
+        pts = rng.random((22, 2)) * S
+        P = np.concatenate([pts + [dx * S, dy * S] for dx in (-1, 0, 1) for dy in (-1, 0, 1)])
+        d = np.stack([np.hypot(xx - px, yy - py) for px, py in P], 0)
+        srt = np.sort(d, 0)
+        cell = np.argmin(d, 0) % len(pts)
+        tones = 0.9 + 0.15 * rng.random(len(pts))
+        a = tones[cell]
+        a[(srt[1] - srt[0]) < 5] = 0.6
+        a[((srt[1] - srt[0]) >= 5) & ((srt[1] - srt[0]) < 9)] *= 1.07
+    elif kind == "concrete":
+        a += 0.04 * _tnoise(S, 5, rng) + 0.015 * rng.normal(0, 1, (S, S))
+        a[(xx % (S // 2) < 3) | (yy % (S // 2) < 3)] = 0.78
+    elif kind == "carpet":
+        a += 0.03 * _tnoise(S, 4, rng)
+        a[((xx // 8 + yy // 8) % 2 == 0) & (xx % 8 < 2) & (yy % 8 < 2)] *= 0.93
+    elif kind == "sand":
+        a += 0.03 * _tnoise(S, 6, rng)
+        dots = rng.random((S, S)) < 0.004
+        a[dots] = 0.82
+    elif kind == "metal":
+        a *= 0.96 + 0.08 * np.exp(-((yy - S * 0.3) / (S * 0.12)) ** 2)
+    elif kind == "plaster":
+        a += 0.02 * _tnoise(S, 8, rng)
+    a = a / a.mean()
+    _cartoon_cache[kind] = a
+    return a
+
+
+def _write_png(path, rgb):
+    import zlib
+    h, w, _ = rgb.shape
+    raw = b"".join(b"\x00" + rgb[y].tobytes() for y in range(h))
+    def chunk(t, d):
+        c = struct.pack(">I", len(d)) + t + d
+        return c + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    with open(path, "wb") as fh:
+        fh.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                 + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+def bake_cartoon(kind, tint, dst):
+    S = 256 if kind in ("plaster", "carpet", "sand", "metal", "concrete", "grass") else 512
+    d = cartoon_detail(kind, S)
+    rgb = np.clip(d[:, :, None] * np.array(tint, float)[None, None, :], 0, 255).astype(np.uint8)
+    _write_png(dst, rgb)
+
+
 # =============================================================== materials
 mats = {}   # key -> dict
 
@@ -298,6 +445,15 @@ def mat_mattex(texname, color, transp):
 
 def mattex_for_part(pid):
     """-> (texname, studs) neu part la tuong/san can lam dep, nguoc lai None."""
+    if STYLE == "cartoon":
+        nm = name(pid)
+        mname = None
+        for key, mm in MATTEX_BY_NAME:
+            if key.lower() in nm.lower():
+                mname = mm
+                break
+        mname = mname or MATERIALS.get(items[pid]["p"].get("Material", 256))
+        return CARTOON_BY_MAT.get(mname)
     if not MATTEX_DIR:
         return None
     pl = path_list(pid)
@@ -537,6 +693,135 @@ stats = collections.Counter()
 placeholders = []
 ph_parts = []
 faces_by_part = {}
+
+
+# =============================================================== them cua cho o cua con trong
+ADD_DOORS = _opts.get("add_doors", "0") == "1"
+def find_missing_doors(items, name, path_list, verbose=False):
+    """Tim o cua (DoorCasing) chua co canh cua. -> list dict(center, axis_dir, normal, width, height, floor_y, thick, room)."""
+    import numpy as np
+    cas = [r["id"] if "id" in r else i for i, r in enumerate(items)
+           if r["p"].get("Name") == "DoorCasing" and "CFrame" in r["p"] and "size" in r["p"]]
+    def ext(i):
+        c, R = items[i]["p"]["CFrame"]; s = items[i]["p"]["size"]
+        return c, np.abs(R) @ s
+    # cluster
+    par = {i: i for i in cas}
+    def f(i):
+        while par[i] != i:
+            par[i] = par[par[i]]; i = par[i]
+        return i
+    for a in range(len(cas)):
+        ca, _ = ext(cas[a])
+        for b in range(a + 1, len(cas)):
+            cb, _ = ext(cas[b])
+            if np.hypot(ca[0] - cb[0], ca[2] - cb[2]) < 3.4 and abs(ca[1] - cb[1]) < 6:
+                par[f(cas[a])] = f(cas[b])
+    groups = {}
+    for i in cas:
+        groups.setdefault(f(i), []).append(i)
+    # door-ish parts (existing doors, open or closed)
+    doorish = []
+    for i, r in enumerate(items):
+        if "CFrame" not in r["p"] or "size" not in r["p"]:
+            continue
+        nm = r["p"].get("Name", "")
+        if nm in ("DoorCasing", "DoorTrim", "Casing", "CasingIn"):
+            continue
+        pl = path_list(i)
+        if any("door" in x.lower() for x in pl[2:-1]) or nm in ("Slab", "Door", "DoorPanel"):
+            c, e = ext(i)
+            if e[1] >= 5.5:
+                doorish.append(c)
+    out = []
+    for g, mem in groups.items():
+        if len(mem) < 3:
+            continue
+        E = [ext(i) for i in mem]
+        heads = [(i, c, e) for i, (c, e) in zip(mem, E) if e[1] < 0.8]
+        jambs = [(i, c, e) for i, (c, e) in zip(mem, E) if e[1] >= 3]
+        if not heads or len(jambs) < 2:
+            continue
+        hi, hc, he = max(heads, key=lambda t: max(t[2][0], t[2][2]))
+        d = np.array([1.0, 0, 0]) if he[0] >= he[2] else np.array([0, 0, 1.0])
+        n = np.array([d[2], 0, d[0]])
+        top = min(c[1] - e[1] / 2 for _, c, e in heads)
+        floor = min(c[1] - e[1] / 2 for _, c, e in jambs)
+        t0 = float(np.dot(hc, d))
+        left = [float(np.dot(c, d)) + float(np.dot(e, d)) / 2 for _, c, e in jambs if np.dot(c, d) < t0]
+        right = [float(np.dot(c, d)) - float(np.dot(e, d)) / 2 for _, c, e in jambs if np.dot(c, d) > t0]
+        if not left or not right:
+            continue
+        tl, tr = max(left), min(right)
+        width = tr - tl
+        if width < 2 or width > 8:
+            continue
+        nn = [float(np.dot(c, n)) for _, c, e in jambs]
+        nmid = (min(nn) + max(nn)) / 2
+        center = d * ((tl + tr) / 2) + n * nmid
+        center[1] = (top + floor) / 2
+        height = top - floor
+        has = any(np.hypot(p[0] - center[0], p[2] - center[2]) < width / 2 + 4.6 and abs(p[1] - center[1]) < 4.5
+                  for p in doorish)
+        room = path_list(mem[0])[3] if len(path_list(mem[0])) > 3 else ""
+        if verbose:
+            print(room, np.round(center, 2), "w", round(width, 2), "h", round(height, 2), "dir", d, "HAS" if has else "MISSING")
+        if not has:
+            out.append({"center": center, "dir": d, "normal": n, "width": width, "height": height,
+                        "floor": floor, "room": room, "casing": mem})
+    return out
+
+
+def _new_item(cls, parent, props):
+    it = {"id": len(items), "cls": cls, "parent": parent, "p": props, "uris": {}, "kids": []}
+    items.append(it)
+    if parent is not None:
+        items[parent]["kids"].append(it["id"])
+    return it["id"]
+
+
+def add_missing_doors():
+    ops = find_missing_doors(items, name, path_list)
+    if not ops:
+        return 0
+    doors_folder = None
+    for i, r in enumerate(items):
+        pl = path_list(i)
+        if r["cls"] in GROUP_CLASSES and len(pl) == 4 and pl[2] == "House" and pl[3] == "Doors":
+            doors_folder = i
+            break
+    if doors_folder is None:
+        doors_folder = items[0]["id"]
+    up = np.array([0.0, 1.0, 0.0])
+    for k, o in enumerate(ops):
+        d = o["dir"] / np.linalg.norm(o["dir"]); n = np.cross(d, up)
+        R = np.stack([d, up, n], axis=1)
+        w, h = o["width"] - 0.1, o["height"] - 0.08
+        c = o["center"].copy(); c[1] = o["floor"] + 0.04 + h / 2
+        exterior = o["room"] == "Doors"
+        front = exterior and o["width"] > 4.4
+        slab_col = (142, 59, 46) if front else (236, 233, 226)
+        pan_col = (122, 48, 38) if front else (226, 223, 216)
+        mdl = _new_item("Model", doors_folder, {"Name": f"AutoDoor_{k + 1}"})
+
+        def part(nm, off, size, col, mat=272, shape=1):
+            _new_item("Part", mdl, {"Name": nm, "CFrame": (c + R @ np.array(off, float), R),
+                                    "size": np.array(size, float), "Color": col, "Material": mat,
+                                    "shape": shape, "Transparency": 0.0})
+        part("Slab", (0, 0, 0), (w, h, 0.35), slab_col)
+        pw = w * 0.71
+        for side in (1, -1):
+            z = side * 0.205
+            part("Panel", (0.0, h * 0.2, z), (pw, h * 0.4, 0.06), pan_col)
+            part("Panel", (0.0, -h * 0.26, z), (pw, h * 0.36, 0.06), pan_col)
+            kx = -(w / 2 - 0.5)
+            part("Rose", (kx, -0.43, side * 0.235), (0.3, 0.3, 0.12), (190, 170, 120), 1088)
+            part("Knob", (kx, -0.43, side * 0.37), (0.38, 0.38, 0.38), (190, 170, 120), 1088, 0)
+    return len(ops)
+
+
+if ADD_DOORS:
+    print('Them cua:', add_missing_doors(), 'cua')
 part_list = [r for r in items if r["cls"] in PART_CLASSES]
 
 
@@ -1414,6 +1699,19 @@ def group_key(pid):
     return tuple(pl[:4]) if len(pl) >= 4 else tuple(pl)
 
 
+GROUP_MODE = _opts.get("group", "room")   # room = gop ca phong; asset = moi asset 1 object trong group phong
+
+
+def asset_of(pid, room):
+    """Ancestor la con truc tiep cua group phong (asset); part nam thang trong phong -> chinh no."""
+    chain = []
+    i = pid
+    while i is not None:
+        chain.append(i); i = items[i]["parent"]
+    chain.reverse()                      # root ... pid
+    return chain[len(room)] if len(chain) > len(room) else pid
+
+
 groups = collections.defaultdict(list)
 house_parts = collections.defaultdict(list)
 for pid, fl in faces_by_part.items():
@@ -1421,7 +1719,11 @@ for pid, fl in faces_by_part.items():
         house_parts[house_of_part[pid]].append(pid)
         continue
     inv = items[pid]["p"].get("Transparency", 0) >= 0.99
-    k = group_key(pid) + (("_invisible",) if inv else ())
+    room = group_key(pid)
+    if GROUP_MODE == "asset":
+        k = (room, asset_of(pid, room))
+    else:
+        k = (room + (("_invisible",) if inv else ()), None)
     groups[k].append(pid)
 
 
@@ -1506,7 +1808,7 @@ def tri_count(m):
     return sum(len(p) - 2 for p in m["polys"])
 
 
-for k, pids in sorted(groups.items()):
+for (room, aid), pids in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1] if kv[0][1] is not None else -1)):
     allp = [p for pid in pids for f in faces_by_part[pid] for p in [f["pts"][0]]]
     if not allp:
         continue
@@ -1514,6 +1816,7 @@ for k, pids in sorted(groups.items()):
     m = assemble(pids, origin)
     if not m["polys"]:
         continue
+    k = room + (name(aid),) if aid is not None else room
     meshes.append({"path": k, "mesh": m, "t": origin, "r": None, "shared": None, "parts": len(pids)})
     total_tris_out += tri_count(m)
 
@@ -1628,6 +1931,12 @@ for k, m in mats.items():
     if m.get("mattex"):
         fn = f"MT_{m['tex']}_{hexc(tint)}.png"
         dst = os.path.join(tex_dir, fn)
+        if m["tex"] in ("planks", "tiles", "carpet", "plaster", "concrete", "brick", "shingles", "grass",
+                        "sand", "stone", "metal"):
+            if not os.path.exists(dst):
+                bake_cartoon(m["tex"], tint, dst)
+            tex_files[k] = "textures/" + fn
+            continue
         srcm = _find_mattex(m["tex"])
         if srcm and not os.path.exists(dst):
             _bake_detail(srcm, dst, tint)

@@ -509,9 +509,15 @@ class MultiToolWindow(QtWidgets.QDialog):
         gl.addLayout(r)
         r, self.f_rbx_out = self._rbx_path_row("out", "Thu muc xuat", "FBX + textures se duoc luu o day", True)
         gl.addLayout(r)
+        self.chk_rbx_cartoon = QtWidgets.QCheckBox("Texture cartoon (tu ve van go, gach, ngoi, co... theo Material)")
+        self.chk_rbx_asset = QtWidgets.QCheckBox("Moi asset 1 object trong group phong (khong gop ca phong)")
+        self.chk_rbx_doors = QtWidgets.QCheckBox("Them cua cho o cua con trong")
         self.chk_rbx_import = QtWidgets.QCheckBox("Import vao scene sau khi dung")
-        self.chk_rbx_import.setChecked(True)
-        gl.addWidget(self.chk_rbx_import)
+        for chk, key in ((self.chk_rbx_cartoon, "rbxmap_cartoon"), (self.chk_rbx_asset, "rbxmap_asset"),
+                         (self.chk_rbx_doors, "rbxmap_doors"), (self.chk_rbx_import, "rbxmap_import")):
+            chk.setChecked(prefs.get_str(key, "1") == "1")
+            chk.toggled.connect(lambda v, k=key: prefs.set_str(k, "1" if v else "0"))
+            gl.addWidget(chk)
         self.b_rbx_build = btn("Build Map", WARN, 34,
                                "Chay nen khoang 1-3 phut, Maya van dung duoc. Xem tien do o dong ben duoi.",
                                icon="export")
@@ -577,7 +583,10 @@ class MultiToolWindow(QtWidgets.QDialog):
 
         started = RM.build_async(rbx, out, self.f_rbx_obj.text().strip(), self.f_rbx_tex.text().strip(),
                                  self.chk_rbx_import.isChecked(), on_log, on_done,
-                                 mattex=self.f_rbx_mat.text().strip())
+                                 mattex=self.f_rbx_mat.text().strip(),
+                                 cartoon=self.chk_rbx_cartoon.isChecked(),
+                                 per_asset=self.chk_rbx_asset.isChecked(),
+                                 add_doors=self.chk_rbx_doors.isChecked())
         if started:
             self.b_rbx_build.setEnabled(False)
             self._rbx_info("Dang dung... (chay nen, Maya van dung binh thuong)", "#d8c27a")
