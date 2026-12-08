@@ -14,6 +14,11 @@ Quy tac:
 import sys, os, re, math, json, base64, struct, collections, shutil
 import xml.etree.ElementTree as ET
 import numpy as np
+try:
+    from .rbx_qem import qem_simplify
+except ImportError:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(globals().get("__file__", "."))))
+    from rbx_qem import qem_simplify
 
 _ARGV = globals().get("_ARGV") or sys.argv[1:]
 _args = [a for a in _ARGV if not a.startswith("--")]
@@ -877,10 +882,16 @@ for r in part_list:
             pos, nrm, col, F = m
             src_tris += len(F)
             if len(F) > 300:
-                pos2, F2, inv = decimate(pos, F, cells=14)
-                colmap = np.zeros((len(pos2), 3), int)
-                colmap[inv] = col
-                pos, F, col = pos2, F2, colmap
+                _, wid, winv = np.unique(np.round(pos, 4), axis=0, return_index=True, return_inverse=True)
+                winv = winv.reshape(-1)
+                Fw = winv[F]
+                okf = (Fw[:, 0] != Fw[:, 1]) & (Fw[:, 1] != Fw[:, 2]) & (Fw[:, 0] != Fw[:, 2])
+                fcol = col[F[okf][:, 0]]
+                newp, keepf, vmap = qem_simplify(pos[wid], Fw[okf], max(150, int(len(F) * 0.3)))
+                Fk = vmap[Fw[okf][keepf]]
+                pos, F = newp, Fk
+                col = np.zeros((len(pos), 3), int)
+                col[F[:, 0]] = fcol[keepf]; col[F[:, 1]] = fcol[keepf]; col[F[:, 2]] = fcol[keepf]
                 nrm = None
                 stats["union_decimated"] += 1
             use_part = P.get("UsePartColor", False)
@@ -1197,25 +1208,17 @@ if OBJ_SRC and ph_parts:
             used = np.unique(Fsel)
             remap = -np.ones(len(OV), dtype=np.int64); remap[used] = np.arange(len(used))
             pos = OV[used]; Fl = remap[Fsel]
-            target = max(LOWPOLY_FLOOR, ntri * LOWPOLY_RATIO)
-            mn, mx = pos.min(0), pos.max(0); ext = np.maximum(mx - mn, 1e-6)
-            best = None
-            for cells in (48, 40, 32, 26, 22, 18, 15, 12, 10, 8, 6, 5, 4):
-                q = np.floor((pos - mn) / ext * cells).clip(0, cells - 1).astype(np.int64)
-                kq = q[:, 0] * cells * cells + q[:, 1] * cells + q[:, 2]
-                uq, inv = np.unique(kq, return_inverse=True)
-                Fc = inv[Fl]
-                keep = (Fc[:, 0] != Fc[:, 1]) & (Fc[:, 1] != Fc[:, 2]) & (Fc[:, 0] != Fc[:, 2])
-                srt = np.sort(Fc, axis=1)
-                _, first = np.unique(srt[keep], axis=0, return_index=True)
-                idx = np.flatnonzero(keep)[np.sort(first)]
-                best = (inv, uq, Fc, idx)
-                if len(idx) <= target * 1.25:
-                    break
-            inv, uq, Fc, idx = best
-            npos = np.zeros((len(uq), 3)); cnt = np.zeros(len(uq))
-            np.add.at(npos, inv, pos); np.add.at(cnt, inv, 1); npos /= cnt[:, None]
-            W = npos[Fc[idx]]; Tsel = Tsel[idx]; Msel = Msel[idx]
+            target = int(max(LOWPOLY_FLOOR, ntri * LOWPOLY_RATIO))
+            # han dinh trung vi tri (OBJ tach dinh theo UV) roi gop canh QEM -> low-poly sach, khong vo hinh
+            qkey = np.round(pos, 4)
+            _, wid, winv = np.unique(qkey, axis=0, return_index=True, return_inverse=True)
+            winv = winv.reshape(-1)
+            Fw = winv[Fl]
+            okf = (Fw[:, 0] != Fw[:, 1]) & (Fw[:, 1] != Fw[:, 2]) & (Fw[:, 0] != Fw[:, 2])
+            Fw = Fw[okf]; Tsel = Tsel[okf]; Msel = Msel[okf]
+            newp, keepf, vmap = qem_simplify(pos[wid], Fw, target)
+            idx = keepf
+            W = newp[vmap[Fw[idx]]]; Tsel = Tsel[idx]; Msel = Msel[idx]
             obj_stats["decimated"] += 1; obj_stats["tris_before_dec"] += ntri; obj_stats["tris_after_dec"] += len(idx)
         else:
             W = OV[Fsel]

@@ -1,6 +1,6 @@
 {
   "version": "2.8.0",
-  "changelog": "Them Roblox Map -> Maya (tab Export): Build Map dung + don map va import vao scene; tuy chon texture cartoon, moi asset 1 object, tu them cua con thieu",
+  "changelog": "Them Roblox Map -> Maya (tab Export): Build Map dung + don map va import vao scene; tuy chon texture cartoon, moi asset 1 object, tu them cua con thieu; ha luoi QEM khong vo hinh",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
@@ -11,6 +11,7 @@
     "multitool/picker.py",
     "multitool/prefs.py",
     "multitool/qt.py",
+    "multitool/rbx_qem.py",
     "multitool/resources/multitool_shelf.png",
     "multitool/roblox_map.py",
     "multitool/roblox_map_build.py",
