@@ -512,9 +512,12 @@ class MultiToolWindow(QtWidgets.QDialog):
         self.chk_rbx_cartoon = QtWidgets.QCheckBox("Texture cartoon (tu ve van go, gach, ngoi, co... theo Material)")
         self.chk_rbx_asset = QtWidgets.QCheckBox("Moi asset 1 object trong group phong (khong gop ca phong)")
         self.chk_rbx_doors = QtWidgets.QCheckBox("Them cua cho o cua con trong")
+        self.chk_rbx_rebuild = QtWidgets.QCheckBox("Dung lai asset hop/vo (cay, bui, chau cay, bon cau...) dang lowpoly")
+        self.chk_rbx_missing = QtWidgets.QCheckBox("Nhan dien phong va them do con thieu (tu dau giuong, den ngu...)")
         self.chk_rbx_import = QtWidgets.QCheckBox("Import vao scene sau khi dung")
         for chk, key in ((self.chk_rbx_cartoon, "rbxmap_cartoon"), (self.chk_rbx_asset, "rbxmap_asset"),
-                         (self.chk_rbx_doors, "rbxmap_doors"), (self.chk_rbx_import, "rbxmap_import")):
+                         (self.chk_rbx_doors, "rbxmap_doors"), (self.chk_rbx_rebuild, "rbxmap_rebuild"),
+                         (self.chk_rbx_missing, "rbxmap_missing"), (self.chk_rbx_import, "rbxmap_import")):
             chk.setChecked(prefs.get_str(key, "1") == "1")
             chk.toggled.connect(lambda v, k=key: prefs.set_str(k, "1" if v else "0"))
             gl.addWidget(chk)
@@ -586,7 +589,9 @@ class MultiToolWindow(QtWidgets.QDialog):
                                  mattex=self.f_rbx_mat.text().strip(),
                                  cartoon=self.chk_rbx_cartoon.isChecked(),
                                  per_asset=self.chk_rbx_asset.isChecked(),
-                                 add_doors=self.chk_rbx_doors.isChecked())
+                                 add_doors=self.chk_rbx_doors.isChecked(),
+                                 rebuild=self.chk_rbx_rebuild.isChecked(),
+                                 add_missing=self.chk_rbx_missing.isChecked())
         if started:
             self.b_rbx_build.setEnabled(False)
             self._rbx_info("Dang dung... (chay nen, Maya van dung binh thuong)", "#d8c27a")

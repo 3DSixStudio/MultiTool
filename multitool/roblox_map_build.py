@@ -393,6 +393,9 @@ def cartoon_detail(kind, S=512):
         a *= 0.96 + 0.08 * np.exp(-((yy - S * 0.3) / (S * 0.12)) ** 2)
     elif kind == "plaster":
         a += 0.02 * _tnoise(S, 8, rng)
+    elif kind == "grain":
+        warp = 10 * _tnoise(S, 6, rng)
+        a *= 1 + 0.05 * np.sin((yy + warp) / 6.0) + 0.03 * np.sin((yy + warp * 1.7) / 2.3)
     a = a / a.mean()
     _cartoon_cache[kind] = a
     return a
@@ -411,7 +414,7 @@ def _write_png(path, rgb):
 
 
 def bake_cartoon(kind, tint, dst):
-    S = 256 if kind in ("plaster", "carpet", "sand", "metal", "concrete", "grass") else 512
+    S = 256 if kind in ("plaster", "carpet", "sand", "metal", "concrete", "grass", "grain") else 512
     d = cartoon_detail(kind, S)
     rgb = np.clip(d[:, :, None] * np.array(tint, float)[None, None, :], 0, 255).astype(np.uint8)
     _write_png(dst, rgb)
@@ -440,7 +443,48 @@ def mat_tex(tid, tint, transp, base_color=None):
     return key
 
 
+STRUCT_HOUSE = ("Floors", "InteriorWalls", "ExteriorWalls", "Stairs", "Garage", "Roof")
+STRUCT_NAMES = ("floor", "wall", "ceiling", "roof", "lawn", "ground", "grass", "road", "sidewalk", "curb",
+                "driveway", "walk", "path", "patio", "deck", "slab", "court", "stoop", "step", "pool",
+                "coping", "waterline", "plaster", "brick", "siding", "drywall", "wainscot", "backsplash",
+                "foundation", "body", "gable", "hill", "bed", "soil", "joint", "seam", "edge", "pave")
+
+
+def is_structural(pid):
+    """San / tuong / mai / nen ngoai troi -> duoc dung van be mat. Do vat (Props, Beautify...) -> khong."""
+    pl = path_list(pid)
+    if len(pl) > 3 and pl[2] == "House":
+        if pl[3] in STRUCT_HOUSE:
+            return True
+        return False
+    if len(pl) > 3 and pl[2] == "Outside":
+        nm = pl[-1].lower()
+        if any(k in nm for k in STRUCT_NAMES):
+            return True
+        sz = sorted(items[pid]["p"].get("size", [0, 0, 0]))
+        return sz[1] >= 6 and sz[2] >= 6               # mat lon (nen, mat duong) trong khu ngoai
+    return False
+
+
+TEX_PALETTE = collections.defaultdict(list)
+TEX_MAX_COLORS = int(_opts.get("tex_colors", 3))
+
+
+def quantize_tint(texname, color):
+    """Gom mau gan nhau de moi loai van chi con vai texture."""
+    pal = TEX_PALETTE[texname]
+    c = np.array(color, float)
+    if pal:
+        d = [float(np.linalg.norm(c - np.array(p))) for p in pal]
+        j = int(np.argmin(d))
+        if d[j] < 40 or len(pal) >= TEX_MAX_COLORS:
+            return pal[j]
+    pal.append(tuple(int(x) for x in color))
+    return pal[-1]
+
+
 def mat_mattex(texname, color, transp):
+    color = quantize_tint(texname, color)
     key = f"MT_{texname}_{hexc(color)}" + (f"_T{int(round(transp * 100))}" if transp > 0.001 else "")
     if key not in mats:
         mats[key] = {"color": color, "tex": texname, "tint": color, "transp": transp, "rmat": "MatTex",
@@ -458,7 +502,15 @@ def mattex_for_part(pid):
                 mname = mm
                 break
         mname = mname or MATERIALS.get(items[pid]["p"].get("Material", 256))
-        return CARTOON_BY_MAT.get(mname)
+        if is_structural(pid):
+            got = CARTOON_BY_MAT.get(mname)
+            if got and got[0] in ("plaster",):
+                return None                   # tuong son: mau phang kieu cartoon
+            return got
+        # do vat: go -> van go doc nhe (khong ke van san); vai/da/kim loai -> mau phang
+        if mname in ("Wood", "WoodPlanks") and float(max(items[pid]["p"].get("size", [0, 0, 0]))) >= 1.5:
+            return ("grain", 3.0)
+        return None
     if not MATTEX_DIR:
         return None
     pl = path_list(pid)
@@ -646,6 +698,29 @@ def decimate(pos, faces, cells=12):
     return newpos, F, inv
 
 
+SMOOTH_ANGLE = float(_opts.get("smooth_angle", 45))
+
+
+def autosmooth(W, angle=None):
+    """W (n,3,3) tam giac -> normal moi goc (n,3,3): mem trong goc < angle, cung ngoai goc (auto-smooth)."""
+    angle = SMOOTH_ANGLE if angle is None else angle
+    W = np.asarray(W, float)
+    fn = np.cross(W[:, 1] - W[:, 0], W[:, 2] - W[:, 0])
+    ar = np.linalg.norm(fn, axis=1, keepdims=True)
+    fnu = fn / np.maximum(ar, 1e-12)
+    keys = np.round(W.reshape(-1, 3), 3)
+    _, inv = np.unique(keys, axis=0, return_inverse=True)
+    inv = inv.reshape(-1)
+    acc = np.zeros((inv.max() + 1, 3))
+    np.add.at(acc, inv, np.repeat(fn, 3, axis=0))          # area weighted
+    vn = acc[inv]
+    vn /= np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-12)
+    cn = np.repeat(fnu, 3, axis=0)
+    ok = np.einsum("ij,ij->i", vn, cn) >= math.cos(math.radians(angle))
+    out = np.where(ok[:, None], vn, cn)
+    return out.reshape(-1, 3, 3)
+
+
 def mesh_faces(pos, nrm, uvs, F, center, R, scale_vec, offset, pid, mat, colors=None, matfn=None):
     out = []
     W = (pos * scale_vec + offset) @ R.T + center
@@ -653,7 +728,8 @@ def mesh_faces(pos, nrm, uvs, F, center, R, scale_vec, offset, pid, mat, colors=
     if nrm is not None and len(nrm) == len(pos):
         N = (nrm / np.maximum(scale_vec, 1e-6)) @ R.T
         N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
-    for tri in F:
+    AS = autosmooth(W[np.asarray(F)]) if N is None and len(F) else None
+    for ti, tri in enumerate(F):
         a, b, c = int(tri[0]), int(tri[1]), int(tri[2])
         pts = [W[a], W[b], W[c]]
         n = np.cross(pts[1] - pts[0], pts[2] - pts[0])
@@ -661,7 +737,7 @@ def mesh_faces(pos, nrm, uvs, F, center, R, scale_vec, offset, pid, mat, colors=
             continue
         m = matfn(a) if matfn else mat
         uv = [(uvs[k][0], 1 - uvs[k][1]) for k in (a, b, c)] if uvs is not None else None
-        sm = [N[a], N[b], N[c]] if N is not None else None
+        sm = [N[a], N[b], N[c]] if N is not None else [AS[ti, 0], AS[ti, 1], AS[ti, 2]]
         out.append(tri_face(pts, None, m, pid, uvs=uv, smooth=sm))
     return out
 
@@ -824,6 +900,123 @@ def add_missing_doors():
             part("Knob", (kx, -0.43, side * 0.37), (0.38, 0.38, 0.38), (190, 170, 120), 1088, 0)
     return len(ops)
 
+
+
+# =============================================================== them do con thieu theo loai phong
+ADD_MISSING = _opts.get("add_missing", "0") == "1"
+ROOM_NEEDS = {   # loai phong -> (ten asset can co, cach dung)
+    "bedroom": [("Nightstand", "nightstand")],
+}
+
+
+def _room_kind(nm, kids):
+    low = nm.lower(); ks = " ".join(kids).lower()
+    if "bath" in low or "toilet" in ks:
+        return "bathroom"
+    if "kitchen" in low or "fridge" in ks:
+        return "kitchen"
+    if "bed" in ks or low in ("guest", "parents", "bedroom"):
+        return "bedroom"
+    return low
+
+
+def _aabb(pids):
+    pts = []
+    for k in pids:
+        c, R = items[k]["p"]["CFrame"]; e = np.abs(R) @ items[k]["p"]["size"] / 2
+        pts += [c - e, c + e]
+    pts = np.array(pts)
+    return pts.min(0), pts.max(0)
+
+
+def _parts_under(i):
+    out, st = [], [i]
+    while st:
+        k = st.pop()
+        if items[k]["cls"] in PART_CLASSES and "CFrame" in items[k]["p"] and "size" in items[k]["p"]:
+            out.append(k)
+        st.extend(items[k]["kids"])
+    return out
+
+
+def add_missing_assets():
+    added = []
+    props = None
+    for i, r in enumerate(items):
+        pl = path_list(i)
+        if r["cls"] in GROUP_CLASSES and len(pl) == 4 and pl[2] == "House" and pl[3] == "Props":
+            props = i
+            break
+    if props is None:
+        return added
+    for room in items[props]["kids"]:
+        kids = [name(k) for k in items[room]["kids"]]
+        kind = _room_kind(name(room), kids)
+        if kind != "bedroom" or any("nightstand" in k.lower() for k in kids):
+            continue
+        beds = [k for k in items[room]["kids"] if "bed" in name(k).lower() and "bench" not in name(k).lower()]
+        if not beds:
+            continue
+        bparts = _parts_under(beds[0])
+        if not bparts:
+            continue
+        lo, hi = _aabb(bparts)
+        ax = 0 if (hi[0] - lo[0]) > (hi[2] - lo[2]) else 2        # truc dai cua giuong
+        side_ax = 2 - ax
+        pil = [k for k in bparts if "pillow" in name(k).lower()]
+        cen = (lo + hi) / 2
+        head_sign = 1.0
+        if pil:
+            pc = np.mean([items[k]["p"]["CFrame"][0] for k in pil], axis=0)
+            head_sign = 1.0 if pc[ax] > cen[ax] else -1.0
+        others = [k for k in _parts_under(room) if k not in bparts]
+        boxes = [_aabb([k]) for k in others]
+        ns = np.array([1.9, 1.9, 1.7])           # nightstand (rong, cao, sau)
+        placed = None
+        for side in (1.0, -1.0):
+            pos = cen.copy()
+            pos[side_ax] = (hi[side_ax] + 0.25 + ns[0] / 2) if side > 0 else (lo[side_ax] - 0.25 - ns[0] / 2)
+            pos[ax] = (hi[ax] if head_sign > 0 else lo[ax]) - head_sign * (ns[2] / 2 + 0.15)
+            pos[1] = lo[1] + ns[1] / 2
+            e = np.zeros(3); e[side_ax] = ns[0] / 2; e[ax] = ns[2] / 2; e[1] = ns[1] / 2
+            blo, bhi = pos - e, pos + e
+            clash = any(np.all(blo < b[1] - 0.05) and np.all(bhi > b[0] + 0.05) for b in boxes)
+            if not clash:
+                placed = pos
+                break
+        if placed is None:
+            continue
+        # khung: x = rong (theo side_ax), z = huong mat (quay vao giua phong theo truc dai)
+        xw = np.zeros(3); xw[side_ax] = 1.0
+        zw = np.zeros(3); zw[ax] = -head_sign
+        yw = np.array([0, 1.0, 0])
+        if np.dot(np.cross(xw, yw), zw) < 0:
+            xw = -xw
+        R = np.stack([xw, yw, zw], axis=1)
+        mdl = _new_item("Model", room, {"Name": "Nightstand_Auto"})
+        wood, dark, brass = (139, 94, 60), (112, 74, 46), (190, 170, 120)
+
+        def part(nm, off, size, col, mat=512, shape=1, Rp=None):
+            _new_item("Part", mdl, {"Name": nm, "CFrame": (placed + R @ np.array(off, float), R if Rp is None else Rp),
+                                    "size": np.array(size, float), "Color": col, "Material": mat,
+                                    "shape": shape, "Transparency": 0.0})
+        part("Body", (0, -0.05, 0), (ns[0], ns[1] - 0.1, ns[2]), wood)
+        part("Top", (0, ns[1] / 2 - 0.05, 0), (ns[0] + 0.12, 0.1, ns[2] + 0.12), dark)
+        part("Drawer", (0, 0.35, ns[2] / 2 + 0.02), (ns[0] - 0.3, 0.6, 0.06), dark)
+        part("Drawer", (0, -0.4, ns[2] / 2 + 0.02), (ns[0] - 0.3, 0.6, 0.06), dark)
+        part("Knob", (0, 0.35, ns[2] / 2 + 0.09), (0.16, 0.16, 0.16), brass, 1088, 0)
+        part("Knob", (0, -0.4, ns[2] / 2 + 0.09), (0.16, 0.16, 0.16), brass, 1088, 0)
+        Rv = R @ np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]], float)        # cylinder truc X -> dung
+        ytop = ns[1] / 2
+        part("LampBase", (0.35, ytop + 0.08, -0.1), (0.12, 0.6, 0.6), (230, 225, 210), 272, 2, Rv)
+        part("LampStem", (0.35, ytop + 0.5, -0.1), (0.75, 0.1, 0.1), brass, 1088, 2, Rv)
+        part("LampShade", (0.35, ytop + 1.05, -0.1), (0.6, 0.85, 0.85), (245, 232, 200), 1312, 2, Rv)
+        added.append((name(room), "Nightstand_Auto"))
+    return added
+
+
+if ADD_MISSING:
+    print('Them do con thieu:', add_missing_assets())
 
 if ADD_DOORS:
     print('Them cua:', add_missing_doors(), 'cua')
@@ -1055,6 +1248,8 @@ def sani(s):
 
 obj_stats = collections.Counter()
 obj_log = []
+AUDIT = _opts.get("audit", "0") == "1"
+audit_rows = []
 LOWPOLY_MIN = int(_opts.get("lowpoly_min", 400))      # mesh tren muc nay se duoc ha luoi
 LOWPOLY_RATIO = float(_opts.get("lowpoly_ratio", 0.15))
 LOWPOLY_FLOOR = int(_opts.get("lowpoly_floor", 250))
@@ -1199,6 +1394,13 @@ if OBJ_SRC and ph_parts:
             if len(cand) == 0:
                 faces_by_part[pid] = []; replaced.add(pid); continue
         claimed[cand] = True
+        if AUDIT:
+            uv = np.unique(np.round(OV[OF[cand]].reshape(-1, 3), 3), axis=0)
+            audit_rows.append({"pid": pid, "path": "/".join(path_list(pid)), "kind": kind, "cls": items[pid]["cls"],
+                               "name": name(pid), "ntri": int(len(cand)), "nverts": int(len(uv)),
+                               "size": [round(float(x), 2) for x in size],
+                               "mats": sorted({mnames[m] for m in OFM[cand][:500]})[:3],
+                               "mesh": asset_id(items[pid]["uris"].get("MeshContent") or items[pid]["uris"].get("MeshId") or "")})
         obj_log.append(("/".join(path_list(pid)), kind, int(len(cand)), list(np.round(size, 2)),
                         sorted({onames[o] for o in OFO[cand][:2000]})[:4], sorted({mnames[m] for m in OFM[cand][:2000]})[:4]))
         Fsel = OF[cand]; Tsel = OFT[cand]; Msel = OFM[cand]
@@ -1223,13 +1425,15 @@ if OBJ_SRC and ph_parts:
         else:
             W = OV[Fsel]
         out = []
+        AS = autosmooth(np.asarray(W)) if len(W) else None
         for k in range(len(W)):
             pts = [W[k][0], W[k][1], W[k][2]]
             if np.linalg.norm(np.cross(pts[1] - pts[0], pts[2] - pts[0])) < 1e-10:
                 continue
             t = Tsel[k]
             uv = [tuple(OVT[t[j]]) if t[j] >= 0 else (0.0, 0.0) for j in range(3)]
-            out.append(tri_face(pts, None, obj_mat(int(Msel[k])), pid, uvs=uv))
+            out.append(tri_face(pts, None, obj_mat(int(Msel[k])), pid, uvs=uv,
+                                smooth=[AS[k, 0], AS[k, 1], AS[k, 2]]))
         if out:
             for f in out:
                 f["transp"] = items[pid]["p"].get("Transparency", 0.0)
@@ -1245,7 +1449,332 @@ if OBJ_SRC and ph_parts:
             keep_ph.append(p)
     placeholders = keep_ph
     print("OBJ ghep:", dict(obj_stats), "| con hop tam:", len(placeholders))
+    if AUDIT:
+        json.dump({"rows": audit_rows, "placeholders": placeholders}, open(os.path.join(OUT, "audit_capture.json"), "w"), indent=0)
+        print("AUDIT xong"); raise SystemExit(0)
 
+
+
+# =============================================================== dung lai asset dang la hop (low-poly cartoon)
+REBUILD = _opts.get("rebuild", "0") == "1"
+
+
+def _ico(sub=1):
+    t = (1 + 5 ** 0.5) / 2
+    V = [(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t),
+         (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)]
+    F = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6),
+         (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10),
+         (8, 6, 7), (9, 8, 1)]
+    V = [np.array(v, float) / np.linalg.norm(v) for v in V]
+    for _ in range(sub):
+        cache = {}; F2 = []
+        def mid(a, b):
+            k = (min(a, b), max(a, b))
+            if k not in cache:
+                m = V[a] + V[b]; V.append(m / np.linalg.norm(m)); cache[k] = len(V) - 1
+            return cache[k]
+        for a, b, c in F:
+            ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+            F2 += [(a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)]
+        F = F2
+    return np.array(V), np.array(F)
+
+
+def _emit(Wtris, mat, pid, smooth_angle=60):
+    """Wtris list of (3,3) world triangles -> faces with auto-smooth normals."""
+    if not Wtris:
+        return []
+    W = np.array(Wtris, float)
+    N = autosmooth(W, smooth_angle)
+    out = []
+    for k in range(len(W)):
+        if np.linalg.norm(np.cross(W[k, 1] - W[k, 0], W[k, 2] - W[k, 0])) < 1e-12:
+            continue
+        out.append(tri_face([W[k, 0], W[k, 1], W[k, 2]], None, mat, pid, smooth=[N[k, 0], N[k, 1], N[k, 2]]))
+    return out
+
+
+def _xf(c, R, P):
+    return np.asarray(P, float) @ R.T + c
+
+
+def m_blob(c, R, half, seed, sub=1, noise=0.12, flat_bottom=0.0):
+    V, F = _ico(sub)
+    rng = np.random.default_rng(seed)
+    k = 1 + noise * (rng.random(len(V)) * 2 - 1)
+    P = V * k[:, None] * half
+    if flat_bottom:
+        P[:, 1] = np.maximum(P[:, 1], -half[1] * (1 - flat_bottom))
+    W = _xf(c, R, P)
+    return [W[list(f)] for f in F]
+
+
+def m_frustum(c, R, r0, r1, h, seg=12, y0=0.0, caps=(True, True), rz0=None, rz1=None):
+    """Truc Y. r0 o day (y0), r1 o dinh (y0+h). rz cho elip."""
+    rz0 = r0 if rz0 is None else rz0; rz1 = r1 if rz1 is None else rz1
+    tris = []
+    ring0 = [np.array([r0 * math.cos(2 * math.pi * i / seg), y0, rz0 * math.sin(2 * math.pi * i / seg)]) for i in range(seg)]
+    ring1 = [np.array([r1 * math.cos(2 * math.pi * i / seg), y0 + h, rz1 * math.sin(2 * math.pi * i / seg)]) for i in range(seg)]
+    for i in range(seg):
+        a, b = ring0[i], ring0[(i + 1) % seg]; d, e = ring1[i], ring1[(i + 1) % seg]
+        tris += [[a, d, b], [b, d, e]]
+    if caps[0]:
+        cc = np.array([0, y0, 0.0])
+        tris += [[cc, ring0[i], ring0[(i + 1) % seg]] for i in range(seg)]
+    if caps[1]:
+        cc = np.array([0, y0 + h, 0.0])
+        tris += [[cc, ring1[(i + 1) % seg], ring1[i]] for i in range(seg)]
+    return [_xf(c, R, t) for t in tris]
+
+
+def m_box(c, R, center, size):
+    hx, hy, hz = np.asarray(size, float) / 2
+    o = np.asarray(center, float)
+    V = [o + np.array([sx * hx, sy * hy, sz * hz]) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+    Q = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    tris = []
+    for a, b, cc, d in Q:
+        tris += [[V[a], V[b], V[cc]], [V[a], V[cc], V[d]]]
+    return [_xf(c, R, t) for t in tris]
+
+
+def m_torus(c, R, Rr, rr, seg=16, sides=6, sz=1.0):
+    tris = []
+    def P(i, j):
+        u = 2 * math.pi * i / seg; v = 2 * math.pi * j / sides
+        return np.array([(Rr + rr * math.cos(v)) * math.cos(u), rr * math.sin(v), (Rr + rr * math.cos(v)) * math.sin(u) * sz])
+    for i in range(seg):
+        for j in range(sides):
+            a, b, d, e = P(i, j), P(i + 1, j), P(i, j + 1), P(i + 1, j + 1)
+            tris += [[a, d, b], [b, d, e]]
+    return [_xf(c, R, t) for t in tris]
+
+
+def m_extrude(c, R, poly2d, thick):
+    """poly2d trong mat XY (loi hoac gan loi, ve quat tu tam), day theo Z."""
+    P = [np.array([x, y]) for x, y in poly2d]
+    cen = sum(P) / len(P)
+    tris = []
+    for z, flip in ((thick / 2, False), (-thick / 2, True)):
+        for i in range(len(P)):
+            a = np.array([cen[0], cen[1], z]); b = np.array([*P[i], z]); d = np.array([*P[(i + 1) % len(P)], z])
+            tris.append([a, d, b] if flip else [a, b, d])
+    for i in range(len(P)):
+        a, b = P[i], P[(i + 1) % len(P)]
+        A0, A1 = np.array([*a, -thick / 2]), np.array([*a, thick / 2])
+        B0, B1 = np.array([*b, -thick / 2]), np.array([*b, thick / 2])
+        tris += [[A0, B0, B1], [A0, B1, A1]]
+    return [_xf(c, R, t) for t in tris]
+
+
+def _is_boxlike(fl):
+    if not fl or len(fl) > 12:
+        return False
+    pts = np.round(np.array([p for f in fl for p in f["pts"]]), 3)
+    return len(np.unique(pts, axis=0)) <= 8
+
+
+GREEN = (86, 150, 64)
+
+
+def rebuild_part(pid):
+    """Tra ve faces moi neu part la hop can dung lai, nguoc lai None."""
+    P = items[pid]["p"]
+    if "CFrame" not in P or "size" not in P:
+        return None
+    c, R = P["CFrame"]; size = P["size"]; half = size / 2
+    nm = name(pid); pl = path_list(pid); parent = pl[-2] if len(pl) > 1 else ""
+    col = P.get("Color", (163, 162, 165))
+    gray = abs(col[0] - col[1]) < 12 and abs(col[1] - col[2]) < 12
+    seed = int(abs(hash(tuple(np.round(size, 2)))) % 100000)
+    tr = P.get("Transparency", 0.0)
+    if nm in ("LeavesTop", "Leaves", "Leaf", "Bush") or (nm == "Trunk" and "Bush" in "/".join(pl)):
+        mat = mat_color(GREEN if gray or col == (248, 248, 248) else col, 1312, 0)
+        if nm == "Bush" or max(size) > 2.2 * min(size) and nm != "LeavesTop":
+            ax = int(np.argmax(size)); n = max(2, min(5, int(size[ax] / max(min(size), 0.8))))
+            tris = []
+            for k in range(n):
+                off = np.zeros(3); off[ax] = (-0.5 + (k + 0.5) / n) * size[ax]
+                hb = np.array(half, float); hb[ax] = size[ax] / n * 0.75
+                hb = np.maximum(hb, 0.35)
+                tris += m_blob(c + R @ off, R, hb, seed + k, sub=1, noise=0.15, flat_bottom=0.3)
+            return _emit(tris, mat, pid, 70)
+        tris = m_blob(c, R, half * 0.85, seed, sub=2 if nm == "LeavesTop" else 1, noise=0.12, flat_bottom=0.25)
+        if nm == "LeavesTop":
+            for k, (dx, dy, dz) in enumerate(((0.45, -0.15, 0.2), (-0.4, -0.2, -0.3), (0.1, 0.3, -0.45))):
+                off = np.array([dx, dy, dz]) * half
+                tris += m_blob(c + R @ off, R, half * 0.55, seed + 11 + k, sub=1, noise=0.12)
+        return _emit(tris, mat, pid, 70)
+    if nm == "Plant" and parent == "Plant":
+        leaf = mat_color(GREEN, 1312, 0); tris = []
+        base = c - R @ np.array([0, half[1], 0])
+        for k in range(7):
+            ang = 2 * math.pi * k / 7; tilt = 0.55 + 0.25 * (k % 2)
+            d = np.array([math.cos(ang) * tilt, 1.0, math.sin(ang) * tilt]); d /= np.linalg.norm(d)
+            L = size[1] * (0.85 + 0.15 * (k % 3) / 2)
+            side = np.cross(d, [0, 1, 0]); side = side / (np.linalg.norm(side) + 1e-9) * size[0] * 0.13
+            tip = base + R @ (d * L); mid = base + R @ (d * L * 0.45)
+            nrm = np.cross(side, d) * 0.04
+            tris += [[base, mid + R @ side, tip], [base, tip, mid - R @ side],
+                     [base + R @ nrm, tip, mid + R @ side], [base + R @ nrm, mid - R @ side, tip]]
+        return _emit(tris, leaf, pid, 50)
+    if nm == "Fedora":
+        m = mat_color(col, 256, 0)
+        tris = m_frustum(c, R, half[0], half[0], size[1] * 0.08, 16, y0=-half[1] * 0.4)
+        tris += m_frustum(c, R, half[0] * 0.55, half[0] * 0.48, size[1] * 0.5, 12, y0=-half[1] * 0.32)
+        return _emit(tris, m, pid, 40)
+    if nm == "Table Leg":
+        return _emit(m_frustum(c, R, min(half[0], half[2]) * 0.8, min(half[0], half[2]) * 0.65, size[1], 10, y0=-half[1]),
+                     mat_color(col, 512, 0), pid, 50)
+    if parent == "Shirt" and nm == "Union":
+        ax = int(np.argmin(size)); w, h = sorted([size[k] for k in range(3) if k != ax], reverse=True)[:2]
+        poly = [(-0.5, 0.5), (-0.2, 0.5), (0.0, 0.42), (0.2, 0.5), (0.5, 0.5), (0.5, 0.2), (0.28, 0.25),
+                (0.28, -0.5), (-0.28, -0.5), (-0.28, 0.25), (-0.5, 0.2)]
+        poly = [(x * w, y * h) for x, y in poly]
+        Rl = R.copy()
+        if ax == 0:
+            Rl = R @ np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]], float)
+        elif ax == 1:
+            Rl = R @ np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
+        tris = []
+        body = [(-0.28 * w, -0.5 * h), (0.28 * w, -0.5 * h), (0.28 * w, 0.5 * h), (-0.28 * w, 0.5 * h)]
+        tris += m_extrude(c, Rl, body, size[ax])
+        tris += m_extrude(c, Rl, [(-0.5 * w, 0.2 * h), (-0.28 * w, 0.25 * h), (-0.28 * w, 0.5 * h), (-0.5 * w, 0.5 * h)], size[ax])
+        tris += m_extrude(c, Rl, [(0.28 * w, 0.25 * h), (0.5 * w, 0.2 * h), (0.5 * w, 0.5 * h), (0.28 * w, 0.5 * h)], size[ax])
+        return _emit(tris, mat_color(col, 1312, 0), pid, 20)
+    if nm == "Roof" and "Playground" in "/".join(pl):
+        apex = np.array([0, half[1], 0.0]); b = [np.array([sx * half[0], -half[1], sz * half[2]]) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        tris = [[b[i], apex, b[(i + 1) % 4]] for i in range(4)] + [[b[0], b[1], b[2]], [b[0], b[2], b[3]]]
+        return _emit([_xf(c, R, t) for t in tris], mat_color(col, 256, 0), pid, 10)
+    if nm == "Rim":
+        return _emit(m_torus(c, R, half[0] * 0.92, max(half[1], 0.05), 18, 6), mat_color(col, 1088, 0), pid, 60)
+    if nm == "Bubble":
+        ax = int(np.argmin(size)); V, F = _ico(2)
+        Pv = V.copy(); Pv[:, ax] = np.abs(Pv[:, ax]) - 0.5
+        W = _xf(c, R, Pv * size)
+        return _emit([W[list(f)] for f in F], mat_color(col, 1568, tr), pid, 70)
+    if nm == "Union" and parent == "Top Light":
+        return _emit(m_frustum(c, R, half[0], half[0] * 0.62, size[1], 14, y0=-half[1], caps=(False, False)),
+                     mat_color(col, 1312, tr), pid, 60)
+    if nm == "Part" and parent == "Office Chair" and size[1] < 0.3:
+        m = mat_color(col, 256, 0); tris = []
+        for k in range(5):
+            a = 2 * math.pi * k / 5
+            d = np.array([math.cos(a), 0, math.sin(a)])
+            tris += m_box(c, R @ np.array([[d[0], 0, -d[2]], [0, 1, 0], [d[2], 0, d[0]]]).T.T,
+                          np.array([half[0] * 0.5, 0, 0]), (half[0] * 0.95, size[1] * 0.8, size[1] * 0.9))
+            tris += m_frustum(c + R @ (d * half[0] * 0.92 - np.array([0, half[1], 0])), R, 0.07, 0.07, 0.12, 8)
+        return _emit(tris, m, pid, 30)
+    return None
+
+
+def rebuild_toilets():
+    n = 0
+    for i, r in enumerate(items):
+        if r["cls"] != "Model" or r["p"].get("Name") != "Toilet":
+            continue
+        pids = []
+        st = [i]
+        while st:
+            k = st.pop()
+            if items[k]["cls"] in PART_CLASSES and k in faces_by_part:
+                pids.append(k)
+            st.extend(items[k]["kids"])
+        if not pids:
+            continue
+        pts = np.array([p for k in pids for f in faces_by_part[k] for p in f["pts"]])
+        lo, hi = pts.min(0), pts.max(0); cen = (lo + hi) / 2
+        tank = [k for k in pids if name(k) == "Tank"]
+        back = (items[tank[0]]["p"]["CFrame"][0] - cen) if tank else np.array([1.0, 0, 0])
+        back[1] = 0
+        back = np.array([1.0, 0, 0]) if abs(back[0]) >= abs(back[2]) else np.array([0, 0, 1.0])
+        if tank and np.dot(items[tank[0]]["p"]["CFrame"][0] - cen, back) < 0:
+            back = -back
+        fwd = -back; up = np.array([0, 1.0, 0]); right = np.cross(up, fwd)
+        Rl = np.stack([right, up, fwd], axis=1)
+        H = hi[1] - lo[1]; D = float(np.dot(hi - lo, np.abs(fwd))); Wd = float(np.dot(hi - lo, np.abs(right)))
+        base = np.array([cen[0], lo[1], cen[2]])
+        white = mat_color((242, 242, 240), 272, 0); chrome = mat_color((202, 203, 209), 1088, 0)
+        T = []
+        zc = 0.12 * D
+        T += m_frustum(base + fwd * zc, Rl, 0.24 * Wd, 0.32 * Wd, 0.36 * H, 14, rz0=0.26 * D, rz1=0.36 * D)
+        bowl_c = base + fwd * zc + up * 0.36 * H
+        T += m_frustum(bowl_c, Rl, 0.32 * Wd, 0.44 * Wd, 0.1 * H, 16, rz0=0.36 * D, rz1=0.44 * D, caps=(False, False))
+        T += m_torus(bowl_c + up * 0.11 * H, Rl, 0.37 * Wd, 0.06 * Wd, 18, 6, sz=(0.4 * D) / (0.37 * Wd))
+        T += m_frustum(bowl_c + up * 0.15 * H, Rl, 0.42 * Wd, 0.42 * Wd, 0.03 * H, 18, rz0=0.43 * D, rz1=0.43 * D)
+        tank_c = base - fwd * (0.5 * D - 0.12 * D) + up * 0.68 * H
+        T += m_box(tank_c, Rl, (0, 0, 0), (0.92 * Wd, 0.42 * H, 0.22 * D))
+        T += m_box(tank_c, Rl, (0, 0.22 * H, 0.0), (0.98 * Wd, 0.05 * H, 0.26 * D))
+        faces = _emit(T, white, tank[0] if tank else pids[0], 40)
+        faces += _emit(m_box(tank_c, Rl, (-0.32 * Wd, 0.12 * H, 0.12 * D), (0.14 * Wd, 0.04 * H, 0.05 * D)),
+                       chrome, tank[0] if tank else pids[0], 20)
+        for k in pids:
+            faces_by_part[k] = []
+        faces_by_part[tank[0] if tank else pids[0]] = faces
+        n += 1
+    return n
+
+
+LEAF_TEX = {"743204224", "127194837972485", "845981617", "11827775694"}
+LEAF_NAMES = ("leaves", "leaf", "leavestop", "foliage", "canopy")
+
+
+def _is_foliage(pid, fl):
+    if not any("tree" in x.lower() for x in path_list(pid)[3:]):
+        return False                      # chi tan cay (khong dong vao bui hoa)
+    nm = name(pid).lower()
+    if nm in LEAF_NAMES:
+        return True
+    for f in fl[:50]:
+        m = re.match(r"TEX_(\d+)_", f["mat"])
+        if m and m.group(1) in LEAF_TEX:
+            return True
+    return False
+
+
+def rebuild_foliage(pid, fl):
+    """Tan cay cartoon: cum khoi bo tron om dung khung tan cu (theo he truc part)."""
+    c, R = items[pid]["p"]["CFrame"]
+    pts = np.array([p for f in fl for p in f["pts"]])
+    loc = (pts - c) @ R
+    lo, hi = loc.min(0), loc.max(0)
+    ctr = c + R @ ((lo + hi) / 2); half = np.maximum((hi - lo) / 2, 0.4)
+    seed = int(abs(hash(tuple(np.round(half, 1)))) % 100000)
+    rng = np.random.default_rng(seed)
+    g = [(78, 150, 62), (96, 160, 70), (64, 132, 56)][seed % 3]
+    mat = mat_color(g, 1312, 0)
+    tris = m_blob(ctr, R, half * 0.8, seed, sub=1, noise=0.1, flat_bottom=0.35)
+    for k in range(4):
+        d = rng.normal(0, 1, 3); d[1] = abs(d[1]) * 0.6 - 0.1; d /= np.linalg.norm(d) + 1e-9
+        tris += m_blob(ctr + R @ (d * half * 0.55), R, half * (0.42 + 0.12 * rng.random()), seed + 7 + k, sub=1, noise=0.12)
+    return _emit(tris, mat, pid, 70)
+
+
+if REBUILD:
+    nreb = collections.Counter()
+    mesh_src = {p for p, _, _ in ph_parts}          # chi MeshPart / FileMesh / Union (khong dung lai Part hop thuong)
+    for pid, fl in list(faces_by_part.items()):
+        if pid not in mesh_src:
+            continue
+        if _is_boxlike(fl) or any(f["mat"].startswith("MISSING_MESH") for f in fl):
+            got = rebuild_part(pid)
+            if got:
+                for f in got:
+                    f["transp"] = items[pid]["p"].get("Transparency", 0.0)
+                faces_by_part[pid] = got
+                nreb[name(pid)] += 1
+    nfol = 0
+    for pid, fl in list(faces_by_part.items()):
+        if pid in mesh_src and fl and _is_foliage(pid, fl) and not _is_boxlike(fl):
+            got = rebuild_foliage(pid, fl)
+            if got:
+                for f in got:
+                    f["transp"] = 0.0
+                faces_by_part[pid] = got; nfol += 1
+    nreb["tan_cay"] = nfol
+    nt = rebuild_toilets()
+    print("Dung lai asset hop:", dict(nreb), "| bon cau:", nt)
 
 
 # =============================================================== locks (NeighbourHouse instancing)
@@ -1935,7 +2464,7 @@ for k, m in mats.items():
         fn = f"MT_{m['tex']}_{hexc(tint)}.png"
         dst = os.path.join(tex_dir, fn)
         if m["tex"] in ("planks", "tiles", "carpet", "plaster", "concrete", "brick", "shingles", "grass",
-                        "sand", "stone", "metal"):
+                        "sand", "stone", "metal", "grain"):
             if not os.path.exists(dst):
                 bake_cartoon(m["tex"], tint, dst)
             tex_files[k] = "textures/" + fn

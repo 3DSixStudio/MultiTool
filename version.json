@@ -1,6 +1,6 @@
 {
   "version": "2.8.0",
-  "changelog": "Them Roblox Map -> Maya (tab Export): Build Map dung + don map va import vao scene; tuy chon texture cartoon, moi asset 1 object, tu them cua con thieu; ha luoi QEM khong vo hinh",
+  "changelog": "Roblox Map: dung lai asset hop/vo lowpoly, tan cay cartoon, them do con thieu, it texture hon",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",

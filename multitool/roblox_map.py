@@ -73,7 +73,8 @@ def is_running():
 
 
 def build_async(rbxmx, out_dir, obj="", tex="", do_import=True, on_log=None, on_done=None, mattex="",
-                cartoon=False, per_asset=False, add_doors=False):
+                cartoon=False, per_asset=False, add_doors=False,
+                rebuild=False, add_missing=False):
     """Chay builder o thread nen. on_log(text), on_done(ok, fbx_or_error, report) goi tren main thread."""
     if _job["running"]:
         cmds.warning("Roblox Map: dang dung map khac, doi chut.")
@@ -95,6 +96,10 @@ def build_async(rbxmx, out_dir, obj="", tex="", do_import=True, on_log=None, on_
         argv.append("--group=asset")
     if add_doors:
         argv.append("--add_doors=1")
+    if rebuild:
+        argv.append("--rebuild=1")
+    if add_missing:
+        argv.append("--add_missing=1")
 
     def log(*a, **k):
         msg = " ".join(str(x) for x in a)
