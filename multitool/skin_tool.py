@@ -359,6 +359,66 @@ def import_obj(path, ns):
     return out
 
 
+def obj_object_names(path):
+    """Ten cac object/group trong file OBJ (doc text, khong import)."""
+    names = []
+    try:
+        with open(path, "r", errors="ignore") as f:
+            for line in f:
+                if line.startswith(("o ", "g ")):
+                    n = line[2:].strip()
+                    if n and n not in names:
+                        names.append(n)
+    except Exception:
+        pass
+    return names
+
+
+def rig_body_meshes():
+    """Mesh than cua rig (co skinCluster)."""
+    out = []
+    for sc in cmds.ls(type="skinCluster") or []:
+        for g in cmds.skinCluster(sc, q=True, g=True) or []:
+            tr = (cmds.listRelatives(g, p=True, f=True) or [g])[0]
+            if tr not in out:
+                out.append(tr)
+    return out
+
+
+def apply_preview_texture(meshes, tex_path):
+    """Gan texture xem truoc len than rig: doi file node co san, neu khong co thi tao lambert moi."""
+    tex_path = tex_path.replace("\\", "/")
+    files = []
+    for m in meshes:
+        shapes = cmds.listRelatives(m, s=True, f=True, ni=True) or []
+        for sg in cmds.listConnections(shapes, type="shadingEngine") or []:
+            for mat in cmds.listConnections(sg + ".surfaceShader", s=True, d=False) or []:
+                for fn in cmds.ls(cmds.listHistory(mat) or [], type="file") or []:
+                    if fn not in files:
+                        files.append(fn)
+    if files:
+        for fn in files:
+            cmds.setAttr(fn + ".fileTextureName", tex_path, type="string")
+        return "doi %d file node" % len(files)
+    mat = cmds.shadingNode("lambert", asShader=True, name="PREVIEW_SkinTex_MAT")
+    fn = cmds.shadingNode("file", asTexture=True, name="PREVIEW_SkinTex_file")
+    cmds.setAttr(fn + ".fileTextureName", tex_path, type="string")
+    cmds.connectAttr(fn + ".outColor", mat + ".color", f=True)
+    cmds.connectAttr(fn + ".outTransparency", mat + ".transparency", f=True)
+    sg = cmds.sets(renderable=True, noSurfaceShader=True, empty=True, name="PREVIEW_SkinTex_SG")
+    cmds.connectAttr(mat + ".outColor", sg + ".surfaceShader", f=True)
+    cmds.sets(meshes, e=True, forceElement=sg)
+    return "tao material moi"
+
+
+def show_textures_in_viewport():
+    for p in cmds.getPanel(type="modelPanel") or []:
+        try:
+            cmds.modelEditor(p, e=True, displayAppearance="smoothShaded", displayTextures=True)
+        except Exception:
+            pass
+
+
 def quad_merge(node, angle=30, dist=0.01):
     """
     OBJ từ Roblox: mỗi tam giác có đỉnh riêng (không dính nhau) nên Quadrangulate không ghép được.
@@ -673,6 +733,10 @@ class SkinToolPanel(QtWidgets.QWidget):
         self.preview.setStyleSheet("background:#3a3a3a; border-radius:4px; color:#888;")
         lay.addWidget(self.preview)
 
+        self.b_viewport = _b("Preview in Viewport  (rig + all assets)", self.preview_viewport, "primary", 30,
+                             "Mo rig, dat toan bo asset cua skin dang chon len rig va ap texture da xu ly.\n"
+                             "Scene duoc doi ten thanh file tam, khong ghi de file rig.", icon="camera")
+        lay.addWidget(self.b_viewport)
         self.b_process = _b("Process All Textures", self.run_textures, "warn", 34, icon="export")
         lay.addWidget(self.b_process)
         self.refresh_table()
@@ -943,6 +1007,124 @@ class SkinToolPanel(QtWidgets.QWidget):
                 self.log("✘ %s: %s" % (f, e))
             self.progress.setValue(r + 1)
         self.log("XONG texture: %d/%d file -> %s" % (ok, n, out_dir))
+
+    # -------------------------------------------------------------- preview viewport
+    def _row_skin(self, r):
+        """Ten skin cua 1 dong (Boy_1...) = ten xuat bo tien to."""
+        it = self.table.item(r, 4)
+        name = it.text().strip() if it else ""
+        pre = self.s.get("tex_prefix", "")
+        if pre and name.startswith(pre):
+            name = name[len(pre):]
+        return name
+
+    def _find_obj_for_skin(self, skin, prefixes):
+        d = self.s.get("obj_dir", "")
+        if not d or not os.path.isdir(d):
+            return None
+        for f in sorted(x for x in os.listdir(d) if x.lower().endswith(".obj")):
+            acc, body, _ = classify_obj_nodes(obj_object_names(os.path.join(d, f)), prefixes)
+            if skin in acc or skin in body:
+                return os.path.join(d, f)
+        return None
+
+    def preview_viewport(self):
+        r = self.table.currentRow()
+        if r < 0:
+            self.log("Chon 1 dong texture trong bang truoc.")
+            return
+        f, g, mode, face = self.row_job(r)
+        skin = self._row_skin(r)
+        if not os.path.isfile(self.s.get("rig_" + g, "")):
+            self.log("✘ Chua chon file Rig %s (muc Asset -> Rig)." % g)
+            return
+        prefixes = self.prefixes()
+        obj = self._find_obj_for_skin(skin, prefixes)
+        if not obj:
+            self.log("⚠ Khong tim thay OBJ chua skin %s trong thu muc OBJ -> chi xem texture tren rig." % skin)
+        if cmds.file(q=True, modified=True):
+            yes = getattr(QtWidgets.QMessageBox, "StandardButton", QtWidgets.QMessageBox).Yes
+            if QtWidgets.QMessageBox.question(self, TOOL_TITLE,
+                                              "Scene hien tai chua luu se bi dong de mo rig. Tiep tuc?") != yes:
+                return
+        cmds.waitCursor(state=True)
+        try:
+            self.open_rig(g)
+            # doi ten scene -> file tam, Ctrl+S khong ghi de rig
+            cmds.file(rename=os.path.join(tempfile.gettempdir(), "SkinPreview_%s.ma" % skin).replace("\\", "/"))
+
+            # texture da xu ly (khong lam net cho nhanh)
+            if _need_np():
+                out = self.process_one(os.path.join(self.s["tex_in"], f), g, mode, face, None)
+                tex = os.path.join(tempfile.gettempdir(), "SkinPreview_%s.png" % skin)
+                save_rgba(out, tex)
+                body = rig_body_meshes()
+                if body:
+                    self.log("Texture: %s (%s)" % (os.path.basename(tex), apply_preview_texture(body, tex)))
+                else:
+                    self.log("⚠ Khong thay mesh than (skinCluster) trong rig de ap texture.")
+
+            n = 0
+            if obj:
+                n = self._place_preview_assets(obj, skin, g, prefixes)
+            show_textures_in_viewport()
+            grp = "PREVIEW_Skin_" + skin
+            targets = ([grp] if cmds.objExists(grp) else []) + rig_body_meshes()
+            if targets:
+                cmds.select(targets, r=True)
+                for p in cmds.getPanel(type="modelPanel") or []:
+                    try:
+                        cmds.viewFit(cmds.modelPanel(p, q=True, camera=True), animate=False)
+                    except Exception:
+                        pass
+                if cmds.objExists(grp):
+                    cmds.select(grp, r=True)
+                else:
+                    cmds.select(cl=True)
+            self.log("✔ Preview %s: %d asset tu %s" % (skin, n, os.path.basename(obj) if obj else "-"))
+        except Exception as e:
+            self.log("✘ Preview loi: %s" % e)
+            raise
+        finally:
+            cmds.waitCursor(state=False)
+
+    def _place_preview_assets(self, obj, skin, g, prefixes):
+        """Dat toan bo asset cua 1 skin len rig dang mo (nhanh: khong Quad/Merge, khong export)."""
+        nodes = import_obj(obj, "PRV")
+        acc, body, _ = classify_obj_nodes(nodes, prefixes)
+        items = acc.get(skin, [])
+        res = anchors_for_skin(body.get(skin, []))
+        if not res:
+            for nd in nodes:
+                if cmds.objExists(nd):
+                    cmds.delete(nd)
+            raise RuntimeError("khong thay than Roblox (Head/Torso) cua %s trong OBJ" % skin)
+        ha, ba, th, hh, torso, head = res
+        cal = self.s.get("calib", {}).get(g)
+        if not cal:
+            cal = auto_calib(th, hh)
+            self.log("⚠ Rig %s chua can chinh - dung uoc luong tu dong" % g)
+        hp = self.head_prefixes()
+        prefix = self.s.get("asset_prefix", "")
+        grp = cmds.group(em=True, w=True, n="PREVIEW_Skin_" + skin)
+        used = set()
+        for nd, pre, idx in items:
+            region = "head" if pre in hp else "body"
+            tmp = apply_region([nd], ha if region == "head" else ba, cal[region], "TMP_PREVIEW")
+            child = cmds.listRelatives(tmp, c=True, f=True)[0]
+            child = cmds.parent(child, grp)[0]
+            cmds.delete(tmp)
+            child = cmds.rename(child, prefix + final_name(pre, skin, idx))
+            used.add(cmds.ls(child, l=True)[0])
+        for nd in nodes:            # xoa than Roblox + skin khac
+            if cmds.objExists(nd) and cmds.ls(nd, l=True)[0] not in used:
+                cmds.delete(nd)
+        if cmds.namespace(exists="PRV"):
+            try:
+                cmds.namespace(removeNamespace="PRV", mergeNamespaceWithRoot=True)
+            except Exception:
+                pass
+        return len(items)
 
     def quad_selected(self):
         sel = cmds.ls(sl=True, type="transform", l=True) or []

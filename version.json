@@ -1,6 +1,6 @@
 {
-  "version": "2.9.2",
-  "changelog": "Material chuyen vao tab Model thanh 1 muc xo xuong (ben trong co cac muc con)",
+  "version": "2.10.0",
+  "changelog": "Tab Skin: Preview in Viewport - mo rig, dat du asset cua skin dang chon, ap texture da xu ly",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
