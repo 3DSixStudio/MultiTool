@@ -374,6 +374,65 @@ def obj_object_names(path):
     return names
 
 
+SKIN_TEX_RX = re.compile(r"(?i)^(?:skin_)?(boy|girl)_(\d+)(?![0-9])")
+
+
+def natural_key(t):
+    return [int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)", t)]
+
+
+def _parse_mtl(path):
+    """{ten material: duong dan texture (map_Kd)}"""
+    out, cur = {}, None
+    base = os.path.dirname(path)
+    try:
+        with open(path, "r", errors="ignore") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("newmtl "):
+                    cur = line[7:].strip()
+                elif cur and line.lower().startswith("map_kd "):
+                    tex = line[7:].strip().strip('"')
+                    if not os.path.isabs(tex):
+                        tex = os.path.join(base, tex)
+                    out[cur] = os.path.normpath(tex)
+    except Exception:
+        pass
+    return out
+
+
+def obj_skin_textures(obj_path, prefixes):
+    """Texture than cua tung skin trong 1 file OBJ xuat tu Roblox.
+    Doc 'g/o' + 'usemtl' trong .obj va 'map_Kd' trong .mtl, khong can import.
+    Tra ve {skin: duong dan texture} (vd {'Boy_1': '.../Torso1Tex.png'})."""
+    base = os.path.dirname(obj_path)
+    mats, faces = {}, {}          # faces[(group, material)] = so mat
+    group, mtl = "", ""
+    with open(obj_path, "r", errors="ignore") as f:
+        for line in f:
+            if line.startswith("mtllib "):
+                mats.update(_parse_mtl(os.path.join(base, line[7:].strip())))
+            elif line.startswith(("g ", "o ")):
+                group = line[2:].strip()
+            elif line.startswith("usemtl "):
+                mtl = line[7:].strip()
+            elif line.startswith("f "):
+                k = (group, mtl)
+                faces[k] = faces.get(k, 0) + 1
+    groups = list(dict.fromkeys(g for g, _ in faces))
+    _, body, _ = classify_obj_nodes(groups, prefixes)
+    result = {}
+    for skin, parts in body.items():
+        score = {}
+        for (g, m), n in faces.items():
+            tex = mats.get(m)
+            if g in parts and tex and os.path.isfile(tex):
+                score[tex] = score.get(tex, 0) + n
+        if score:   # texture duoc nhieu mat than dung nhat
+            result[skin] = max(score, key=score.get)
+    return result
+
+
 def rig_body_meshes():
     """Mesh than cua rig (co skinCluster)."""
     out = []
@@ -626,6 +685,12 @@ class SkinToolPanel(QtWidgets.QWidget):
         self.e_tex_in = path_row(lay, "Texture in", s["tex_in"], lambda v: (self.set("tex_in", v), self.refresh_table()))
         self.e_face = path_row(lay, "Face folder", s["face_dir"], lambda v: (self.set("face_dir", v), self.refresh_table()))
         self.e_tex_out = path_row(lay, "Output", s["tex_out"], lambda v: self.set("tex_out", v))
+        self.b_get_tex = _b("Get Textures from OBJ  (-> Skin_Boy_1.png ...)", self.collect_obj_textures,
+                            "primary", 28,
+                            "Doc cac file OBJ o 'OBJ folder' (muc Asset -> Rig), tim texture than cua tung skin\n"
+                            "va chep ra <OBJ folder>/Skin_Textures voi ten Skin_Boy_1.png, Skin_Girl_1.png ...\n"
+                            "roi dat lam 'Texture in'.", icon="texture")
+        lay.addWidget(self.b_get_tex)
         row = QtWidgets.QHBoxLayout()
         row.addWidget(_lab("Name prefix"))
         self.e_tex_prefix = QtWidgets.QLineEdit(s["tex_prefix"])
@@ -869,7 +934,8 @@ class SkinToolPanel(QtWidgets.QWidget):
 
     def refresh_table(self):
         d = self.s["tex_in"]
-        files = sorted(f for f in os.listdir(d) if f.lower().endswith(IMG_EXT)) if d and os.path.isdir(d) else []
+        files = sorted((f for f in os.listdir(d) if f.lower().endswith(IMG_EXT)), key=natural_key) \
+            if d and os.path.isdir(d) else []
         faces = ["(không dán)"] + self.faces()
         self.table.setRowCount(len(files))
         for r, f in enumerate(files):
@@ -896,19 +962,33 @@ class SkinToolPanel(QtWidgets.QWidget):
         self.update_out_names()
 
     def update_out_names(self):
-        """Tên ảnh xuất: <tiền tố>Boy_1, Boy_2 ... / <tiền tố>Girl_1 ... theo thứ tự trong bảng."""
+        """Tên ảnh xuất: <tiền tố>Boy_1, Boy_2 ... / <tiền tố>Girl_1 ...
+        File đã đặt tên Skin_Boy_3.png -> giữ đúng số 3 (khớp skin trong OBJ);
+        file tên khác -> đánh số tiếp theo thứ tự trong bảng."""
         if not hasattr(self, "table"):
             return
-        cnt = {"Boy": 0, "Girl": 0}
         pre = self.s.get("tex_prefix", "")
+        rows, used = [], {"Boy": set(), "Girl": set()}
         for r in range(self.table.rowCount()):
             w = self.table.cellWidget(r, 1)
             it = self.table.item(r, 4)
-            if not w or not it:
+            src = self.table.item(r, 0)
+            if not w or not it or not src:
                 continue
             g = w.currentText()
-            cnt[g] += 1
-            it.setText("%s%s_%d" % (pre, g, cnt[g]))
+            m = SKIN_TEX_RX.match(os.path.splitext(src.text())[0])
+            n = int(m.group(2)) if m and m.group(1).capitalize() == g else None
+            if n is not None:
+                used[g].add(n)
+            rows.append((it, g, n))
+        nxt = {"Boy": 1, "Girl": 1}
+        for it, g, n in rows:
+            if n is None:
+                while nxt[g] in used[g]:
+                    nxt[g] += 1
+                n = nxt[g]
+                used[g].add(n)
+            it.setText("%s%s_%d" % (pre, g, n))
 
     def assign_faces(self, how):
         n = self.table.rowCount()
@@ -1007,6 +1087,41 @@ class SkinToolPanel(QtWidgets.QWidget):
                 self.log("✘ %s: %s" % (f, e))
             self.progress.setValue(r + 1)
         self.log("XONG texture: %d/%d file -> %s" % (ok, n, out_dir))
+
+    # -------------------------------------------------------------- texture tu OBJ
+    def collect_obj_textures(self):
+        d = self.s.get("obj_dir", "")
+        objs = sorted((x for x in os.listdir(d) if x.lower().endswith(".obj")), key=natural_key) \
+            if d and os.path.isdir(d) else []
+        if not objs:
+            self.log("✘ Chua chon 'OBJ folder' (muc Asset -> Rig) hoac thu muc khong co file .obj")
+            return
+        prefixes = self.prefixes()
+        found = {}
+        for f in objs:
+            try:
+                for skin, tex in obj_skin_textures(os.path.join(d, f), prefixes).items():
+                    if skin in found:
+                        self.log("⚠ %s co trong nhieu OBJ - dung ban trong %s" % (skin, found[skin][1]))
+                        continue
+                    found[skin] = (tex, f)
+            except Exception as e:
+                self.log("✘ %s: %s" % (f, e))
+        if not found:
+            self.log("✘ Khong tim thay texture than nao. Kiem tra: OBJ co file .mtl + anh di kem, "
+                     "va rig da dat ten Boy_1 / Girl_1 (plugin SkinPrep).")
+            return
+        out = os.path.join(d, "Skin_Textures")
+        os.makedirs(out, exist_ok=True)
+        for skin in sorted(found, key=natural_key):
+            tex, f = found[skin]
+            ext = os.path.splitext(tex)[1].lower() or ".png"
+            dst = os.path.join(out, "Skin_%s%s" % (skin, ext))
+            shutil.copy2(tex, dst)
+            self.log("✔ %s  <-  %s  (%s)" % (os.path.basename(dst), os.path.basename(tex), f))
+        self.e_tex_in.setText(out.replace("\\", "/"))   # -> set tex_in + refresh bang
+        self.log("XONG: %d texture -> %s" % (len(found), out))
+        self.sec_log.toggle_btn.setChecked(True)
 
     # -------------------------------------------------------------- preview viewport
     def _row_skin(self, r):

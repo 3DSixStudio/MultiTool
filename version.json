@@ -1,6 +1,6 @@
 {
-  "version": "2.10.0",
-  "changelog": "Tab Skin: Preview in Viewport - mo rig, dat du asset cua skin dang chon, ap texture da xu ly",
+  "version": "2.11.0",
+  "changelog": "Tab Skin: Get Textures from OBJ - tu doc .obj/.mtl, chep texture than cua tung skin thanh Skin_Boy_1.png ...",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
