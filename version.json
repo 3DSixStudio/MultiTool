@@ -1,6 +1,6 @@
 {
-  "version": "2.8.0",
-  "changelog": "Them Roblox Map -> Maya (tab Export): chon .rbxmx, bam Build Map la dung + don map va import vao scene, khong can chay script ngoai",
+  "version": "2.9.0",
+  "changelog": "Tab Skin moi (SkinTool); Skin Anim Export trong tab Anim; gop Scs/Icon Render thanh 1 muc; bo Roblox Map",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
@@ -12,9 +12,10 @@
     "multitool/prefs.py",
     "multitool/qt.py",
     "multitool/resources/multitool_shelf.png",
-    "multitool/roblox_map.py",
-    "multitool/roblox_map_build.py",
     "multitool/shelf.py",
+    "multitool/skin_anim_export.py",
+    "multitool/skin_texture_core.py",
+    "multitool/skin_tool.py",
     "multitool/ui.py",
     "multitool/updater.py",
     "multitool/widgets.py"

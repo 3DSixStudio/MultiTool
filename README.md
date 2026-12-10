@@ -1,6 +1,6 @@
 # MultiTool Ultimate (Maya 2022 – 2026)
 
-Tool Maya gồm 5 tab: **Model**, **Material**, **Rename**, **Export**, **Anim**. Tool chạy được trên PySide2 (Maya 2022–2024) và PySide6 (Maya 2025–2026), và tự cập nhật từ GitHub.
+Tool Maya gồm 6 tab: **Model**, **Material**, **Rename**, **Export**, **Anim**, **Skin**. Tool chạy được trên PySide2 (Maya 2022–2024) và PySide6 (Maya 2025–2026), và tự cập nhật từ GitHub.
 
 ## Cài đặt (chỉ 1 lệnh)
 
@@ -27,13 +27,16 @@ Những lần sau chỉ cần bấm nút MultiTool trên shelf, hoặc chạy:
 import multitool; multitool.run()
 ```
 
-## Roblox Map -> Maya (tab Export)
+## Tab Skin (SkinTool)
 
-1. Chọn file `.rbxmx`. Nếu cạnh nó có `<tên>.obj` (từ RobloxVCExport) và thư mục `<tên>_textures`, tool tự điền.
-2. Bấm **Build Map**. Tool chạy nền khoảng 1–3 phút, trong lúc đó Maya vẫn dùng bình thường. Xong là map tự import vào scene.
-3. Kết quả lưu ở `<tên>_clean/`: FBX, OBJ dự phòng, `textures/` (đã nhuộm tint như Studio), `build_report.json`.
+- **Texture:** TH1 / TH2, làm nét x2 bằng Upscayl, dán face từ thư mục.
+- **Asset → Rig:** nhập OBJ từ Roblox, đặt phụ kiện lên rig Boy/Girl, pivot theo xương, export FBX riêng từng asset.
+- Cài đặt lưu ở `Documents/maya/SkinTool_settings.json`, dùng chung với bản SkinTool riêng.
+- Cần numpy. Maya 2025/2026 có sẵn; với Maya 2022, tool sẽ hỏi và tự cài.
 
-Cần numpy. Maya 2025/2026 có sẵn; với Maya 2022, tool sẽ hỏi và tự cài.
+## Skin Anim Export (tab Anim)
+
+Thay Game Exporter: quản lý clip ngay trong tool, export hàng loạt cho từng group `Skin_*` (tự đổi texture Body theo skin). Clip và setting lưu trong scene (node `SkinAnimExporter_Data`), nhớ Save scene.
 
 ## Cập nhật
 
@@ -64,11 +67,12 @@ multitool/
   picker.py           Material Picker (lấy / gán material, chọn face cùng material)
   align.py            Auto Align Axis (cần numpy, Maya 2022 tự hỏi cài)
   outfit_export.py    Outfit Export: đưa asset về local của xương (Head / Chest / Root), mỗi asset 1 FBX
-  roblox_map.py       Roblox Map -> Maya: chạy builder ở nền rồi import FBX vào scene
-  roblox_map_build.py dựng map từ .rbxmx (+ OBJ RobloxVCExport + texture): dọn trùng mặt, gộp phòng, hạ lưới
+  skin_anim_export.py Skin Anim Export (tab Anim): export clip hàng loạt theo từng skin
+  skin_tool.py        SkinTool (tab Skin): Texture + Asset -> Rig
+  skin_texture_core.py xử lý ảnh (numpy) cho SkinTool
   shelf.py            nút trên shelf + icon riêng (resources/multitool_shelf.png)
   prefs.py            nhớ tab / section đóng mở / kích thước cửa sổ
-  ui.py               cửa sổ chính (5 tab: Model, Material, Rename, Export, Anim)
+  ui.py               cửa sổ chính (6 tab: Model, Material, Rename, Export, Anim, Skin)
   updater.py          kiểm tra + tải bản mới
 tools/make_manifest.py
 ```

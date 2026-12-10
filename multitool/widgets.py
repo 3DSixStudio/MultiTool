@@ -155,7 +155,7 @@ GLOBAL_STYLE = """
 QDialog, QWidget { background-color: #2b2b2b; color: #e0e0e0; font-size: 11px; }
 QTabWidget::pane { border: 1px solid #555; background: #2b2b2b; }
 QTabBar::tab {
-    background: #3a3a3a; color: #bbb; padding: 6px 6px;
+    background: #3a3a3a; color: #bbb; padding: 6px 4px; font-size: 10px;
     border-top-left-radius: 4px; border-top-right-radius: 4px; font-weight: bold;
 }
 QTabBar::tab:selected { background: #4a6fa5; color: white; }

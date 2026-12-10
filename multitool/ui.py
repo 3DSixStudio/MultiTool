@@ -29,8 +29,8 @@ class MultiToolWindow(QtWidgets.QDialog):
         super(MultiToolWindow, self).__init__(parent or maya_main_window())
         self.setObjectName(WINDOW_ID)
         self.setWindowTitle("%s  |  v%s" % (config.APP_NAME, config.local_version()))
-        self.setMinimumWidth(410)
-        self.resize(max(410, prefs.get_int("w", 420)), prefs.get_int("h", 700))
+        self.setMinimumWidth(430)
+        self.resize(max(430, prefs.get_int("w", 440)), prefs.get_int("h", 700))
         self.setWindowFlags(self.windowFlags() | Qt.Tool)
         self.setAttribute(Qt.WA_DeleteOnClose, True)
         self.setStyleSheet(GLOBAL_STYLE)
@@ -43,6 +43,11 @@ class MultiToolWindow(QtWidgets.QDialog):
 
     # -- lifecycle --------------------------------------------
     def closeEvent(self, ev):
+        try:
+            if getattr(self, "sae_panel", None) is not None:
+                self.sae_panel.flush()
+        except Exception:
+            pass
         prefs.set_int("w", self.width())
         prefs.set_int("h", self.height())
         self._kill_job()
@@ -107,13 +112,14 @@ class MultiToolWindow(QtWidgets.QDialog):
         root.addWidget(self.upd_bar)
 
         self.tabs = QtWidgets.QTabWidget()
-        self.tabs.setIconSize(QtCore.QSize(14, 14))
+        self.tabs.setIconSize(QtCore.QSize(12, 12))
         self.tabs.setUsesScrollButtons(False)
         self.tabs.addTab(scrolled(self._tab_model()), icons.get("tab_model"), "Model")
         self.tabs.addTab(scrolled(self._tab_material()), icons.get("sec_mat"), "Material")
         self.tabs.addTab(scrolled(self._tab_rename()), icons.get("tab_rename"), "Rename")
         self.tabs.addTab(scrolled(self._tab_render()), icons.get("tab_render"), "Export")
         self.tabs.addTab(scrolled(self._tab_anim()), icons.get("tab_anim"), "Anim")
+        self.tabs.addTab(scrolled(self._tab_skin()), icons.get("tab_skin"), "Skin")
         root.addWidget(self.tabs, 1)
 
         foot = QtWidgets.QLabel("by %s  -  github.com/%s/%s" % (
@@ -126,6 +132,12 @@ class MultiToolWindow(QtWidgets.QDialog):
         # nho tab dang mo lan truoc
         self.tabs.setCurrentIndex(min(prefs.get_int("tab", 0), self.tabs.count() - 1))
         self.tabs.currentChanged.connect(lambda i: prefs.set_int("tab", i))
+        self.tabs.currentChanged.connect(self._on_tab_changed)
+
+    def _on_tab_changed(self, i):
+        # Tab Anim: doc lai clip / setting cua scene hien tai (co the da mo scene khac)
+        if self.tabs.tabText(i) == "Anim" and getattr(self, "sae_panel", None) is not None:
+            self.sae_panel.reload()
 
     @staticmethod
     def _page():
@@ -430,150 +442,27 @@ class MultiToolWindow(QtWidgets.QDialog):
     def _tab_render(self):
         w, lay = self._page()
 
-        g, gl = section("Scene Setup", collapsed=False, icon="sec_scene", key="setup")
-        gl.addWidget(label("Camera 'camera' (18mm)  -  2796 x 2048  -  30 FPS  -  Start frame 1", italic=True))
-        self.b_setup = btn("Create Camera + Setup Scene", PRIMARY, 32, icon="camera")
+        g, gl = section("Scs / Icon Render", collapsed=False, icon="sec_scene", key="scs_all")
+        gl.addWidget(label("1. Camera 'camera' (18mm) - 2796 x 2048 - 30 FPS - start frame 1", italic=True))
+        self.b_setup = btn("Create Camera + Setup Scene", PRIMARY, 30, icon="camera")
         gl.addWidget(self.b_setup)
-        lay.addWidget(g)
-
-        g, gl = section("Duplicate + Group", collapsed=False, icon="sec_process", key="dup")
-        gl.addWidget(label("Duplicate selection, unlock attrs, delete history, freeze, "
+        gl.addWidget(hline())
+        gl.addWidget(label("2. Duplicate selection, unlock attrs, delete history, freeze, "
                            "group as <Type>_<Frame>_Char.", italic=True))
-        self.b_dup_scs = btn("Scs_Frame", GO, 32, "Group name: Scs_<frame>_Char", icon="duplicate")
-        self.b_dup_icon = btn("Icon_Frame", GO, 32, "Group name: Icon_<frame>_Char", icon="duplicate")
+        self.b_dup_scs = btn("Scs_Frame", GO, 30, "Group name: Scs_<frame>_Char", icon="duplicate")
+        self.b_dup_icon = btn("Icon_Frame", GO, 30, "Group name: Icon_<frame>_Char", icon="duplicate")
         gl.addLayout(self._grid([self.b_dup_scs, self.b_dup_icon]))
-        lay.addWidget(g)
-
-        g, gl = section("Export", collapsed=False, icon="sec_export", key="export")
-        gl.addWidget(label("Optimize Scene, select Scs_* / Icon_* / Map / cameras, then Export Selection.",
+        gl.addWidget(hline())
+        gl.addWidget(label("3. Optimize Scene, select Scs_* / Icon_* / Map / cameras, then Export Selection.",
                            italic=True))
-        self.b_export = btn("Optimize, Select + Export", WARN, 34, icon="export")
+        self.b_export = btn("Optimize, Select + Export", WARN, 32, icon="export")
         gl.addWidget(self.b_export)
         lay.addWidget(g)
 
         lay.addWidget(self._section_outfit())
-        lay.addWidget(self._section_rbxmap())
 
         lay.addStretch()
         return w
-
-    # -- SECTION: ROBLOX MAP -> MAYA ---------------------------
-    def _rbx_path_row(self, key, placeholder, tip, is_dir, filt=""):
-        from . import roblox_map as RM
-        row = QtWidgets.QHBoxLayout()
-        row.setSpacing(4)
-        f = QtWidgets.QLineEdit(RM.load(key))
-        f.setPlaceholderText(placeholder)
-        f.setToolTip(tip)
-        b = btn("", NEUTRAL, 26, tip, icon="folder")
-        b.setFixedWidth(34)
-        row.addWidget(f, 1)
-        row.addWidget(b)
-
-        def browse():
-            start = f.text().strip() or RM.load("rbxmx")
-            start = start if os.path.isdir(start) else os.path.dirname(start)
-            if is_dir:
-                res = QtWidgets.QFileDialog.getExistingDirectory(self, placeholder, start)
-            else:
-                res = QtWidgets.QFileDialog.getOpenFileName(self, placeholder, start, filt)[0]
-            if res:
-                f.setText(os.path.normpath(res))
-                RM.save(key, f.text())
-                if key == "rbxmx":
-                    self._rbx_autofill(force=True)
-        b.clicked.connect(browse)
-        f.editingFinished.connect(lambda: RM.save(key, f.text().strip()))
-        return row, f
-
-    def _section_rbxmap(self):
-        g, gl = section("Roblox Map -> Maya", collapsed=False, icon="sec_map", key="rbxmap")
-        gl.addWidget(label("Chon file .rbxmx (OBJ + thu muc texture cung ten se tu dien). Bam Build: "
-                           "dung mesh that, nhuom texture nhu Studio, xoa mat trung, gop theo phong, "
-                           "ha luoi mesh nang, roi import vao scene.", italic=True))
-        r, self.f_rbx_file = self._rbx_path_row("rbxmx", "Map .rbxmx", "File map xuat tu Roblox Studio", False,
-                                                "Roblox model (*.rbxmx)")
-        gl.addLayout(r)
-        r, self.f_rbx_obj = self._rbx_path_row("obj", "OBJ tu RobloxVCExport (tuy chon)",
-                                               "Co OBJ -> MeshPart / cay / do dac dung mesh that", False,
-                                               "OBJ (*.obj)")
-        gl.addLayout(r)
-        r, self.f_rbx_tex = self._rbx_path_row("tex", "Thu muc texture (tuy chon)",
-                                               "Anh dat ten theo asset id, vd 9424540217.png", True)
-        gl.addLayout(r)
-        r, self.f_rbx_out = self._rbx_path_row("out", "Thu muc xuat", "FBX + textures se duoc luu o day", True)
-        gl.addLayout(r)
-        self.chk_rbx_import = QtWidgets.QCheckBox("Import vao scene sau khi dung")
-        self.chk_rbx_import.setChecked(True)
-        gl.addWidget(self.chk_rbx_import)
-        self.b_rbx_build = btn("Build Map", WARN, 34,
-                               "Chay nen khoang 1-3 phut, Maya van dung duoc. Xem tien do o dong ben duoi.",
-                               icon="export")
-        gl.addWidget(self.b_rbx_build)
-        self.lbl_rbx = label("", color="#9fc59f")
-        self.lbl_rbx.setWordWrap(True)
-        self.lbl_rbx.setVisible(False)
-        gl.addWidget(self.lbl_rbx)
-        self.b_rbx_build.clicked.connect(self._rbx_build)
-        self.f_rbx_file.editingFinished.connect(lambda: self._rbx_autofill(force=False))
-        return g
-
-    def _rbx_autofill(self, force=False):
-        from . import roblox_map as RM
-        path = self.f_rbx_file.text().strip()
-        if not path or not os.path.isfile(path):
-            return
-        obj, tex, out = RM.guess_inputs(path)
-        for f, val, key in ((self.f_rbx_obj, obj, "obj"), (self.f_rbx_tex, tex, "tex"),
-                            (self.f_rbx_out, out, "out")):
-            if val and (force or not f.text().strip()):
-                f.setText(os.path.normpath(val))
-                RM.save(key, f.text())
-
-    def _rbx_info(self, text, color="#9fc59f"):
-        if not isValid(self):
-            return
-        self.lbl_rbx.setVisible(bool(text))
-        self.lbl_rbx.setStyleSheet("color: %s;" % color)
-        self.lbl_rbx.setText(text)
-
-    def _rbx_build(self):
-        from . import roblox_map as RM
-        rbx = self.f_rbx_file.text().strip()
-        if not rbx or not os.path.isfile(rbx):
-            cmds.warning("Chon file .rbxmx truoc!")
-            return
-        self._rbx_autofill(force=False)
-        out = self.f_rbx_out.text().strip() or RM.guess_inputs(rbx)[2]
-        self.f_rbx_out.setText(out)
-        for key, f in (("rbxmx", self.f_rbx_file), ("obj", self.f_rbx_obj), ("tex", self.f_rbx_tex),
-                       ("out", self.f_rbx_out)):
-            RM.save(key, f.text().strip())
-        if not os.path.isdir(out):
-            os.makedirs(out)
-
-        def on_log(s):
-            self._rbx_info("Dang dung...  " + s, "#d8c27a")
-
-        def on_done(ok, res, rep, dt):
-            if not isValid(self):
-                return
-            self.b_rbx_build.setEnabled(True)
-            if ok:
-                tris = (rep or {}).get("output_tris", "?")
-                ph = len((rep or {}).get("placeholders", []))
-                msg = "Xong (%ds): %s  |  %s tris" % (dt, os.path.basename(res or ""), tris)
-                if ph:
-                    msg += "  |  %d hop tam (xem build_report.json)" % ph
-                self._rbx_info(msg)
-            else:
-                self._rbx_info("Loi: %s (xem Script Editor)" % res, "#e08a8a")
-
-        started = RM.build_async(rbx, out, self.f_rbx_obj.text().strip(), self.f_rbx_tex.text().strip(),
-                                 self.chk_rbx_import.isChecked(), on_log, on_done)
-        if started:
-            self.b_rbx_build.setEnabled(False)
-            self._rbx_info("Dang dung... (chay nen, Maya van dung binh thuong)", "#d8c27a")
 
     # -- SECTION: OUTFIT EXPORT (Bone Local) ------------------
     def _section_outfit(self):
@@ -655,6 +544,20 @@ class MultiToolWindow(QtWidgets.QDialog):
         gl.addWidget(self.lbl_outfit)
         return g
 
+    # -- TAB: SKIN (SkinTool) ---------------------------------
+    def _tab_skin(self):
+        w, lay = self._page()
+        try:
+            from .skin_tool import SkinToolPanel
+            self.skin_panel = SkinToolPanel()
+            lay.addWidget(self.skin_panel)
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            lay.addWidget(label("SkinTool error: %s" % e, color="#e08a8a"))
+        lay.addStretch()
+        return w
+
     # -- TAB: ANIM (Move Keys) --------------------------------
     def _get_btn(self, tip):
         b = btn("", NEUTRAL, 24, tip, icon="get")
@@ -664,7 +567,7 @@ class MultiToolWindow(QtWidgets.QDialog):
     def _tab_anim(self):
         w, lay = self._page()
 
-        g, gl = section("Move Keys", collapsed=False, icon="sec_movekey", key="movekey")
+        g, gl = section("Move Keys", collapsed=True, icon="sec_movekey", key="movekey_v2")
         grid = QtWidgets.QGridLayout()
         grid.setSpacing(4)
         self.f_anim_ctrls = QtWidgets.QLineEdit()
@@ -714,6 +617,13 @@ class MultiToolWindow(QtWidgets.QDialog):
         self.b_move_back = btn("Backward", DANGER, 32, "Lui keyframe (-)", icon="back")
         self.b_move_fwd = btn("Forward", GO, 32, "Tien keyframe (+)", icon="fwd")
         gl.addLayout(self._grid([self.b_move_back, self.b_move_fwd]))
+        lay.addWidget(g)
+
+        # Skin Anim Export (thay Game Exporter)
+        from .skin_anim_export import SkinAnimPanel
+        g, gl = section("Skin Anim Export", collapsed=False, icon="export", key="sae")
+        self.sae_panel = SkinAnimPanel()
+        gl.addWidget(self.sae_panel)
         lay.addWidget(g)
 
         lay.addStretch()
