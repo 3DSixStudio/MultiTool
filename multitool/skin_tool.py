@@ -778,11 +778,13 @@ class SkinToolPanel(QtWidgets.QWidget):
         self.e_tex_in = path_row(lay, "Texture in", s["tex_in"], lambda v: (self.set("tex_in", v), self.refresh_table()))
         self.e_face = path_row(lay, "Face folder", s["face_dir"], lambda v: (self.set("face_dir", v), self.refresh_table()))
         self.e_tex_out = path_row(lay, "Output", s["tex_out"], lambda v: self.set("tex_out", v))
-        self.b_get_tex = _b("Get Textures from OBJ  (-> Skin_Boy_1.png ...)", self.collect_obj_textures,
+        self.b_get_tex = _b("Get Skin Textures  (-> Skin_Boy_1.png ...)", self.collect_obj_textures,
                             "primary", 28,
-                            "Doc cac file OBJ o 'OBJ folder' (muc Asset -> Rig), tim texture than cua tung skin\n"
-                            "va chep ra <OBJ folder>/Skin_Textures voi ten Skin_Boy_1.png, Skin_Girl_1.png ...\n"
-                            "roi dat lam 'Texture in'.", icon="texture")
+                            "Lay texture skin trong thu muc 'Texture in' o tren:\n"
+                            " - co file .obj + .mtl: dung OBJ de biet texture cua skin nao\n"
+                            " - chi co anh: doc theo ten (Girl21_diff -> Girl_2), chi lay anh 2:1\n"
+                            "Chep ra <Texture in>/Skin_Textures voi ten Skin_Boy_1.png ... roi dat lam 'Texture in'.",
+                            icon="texture")
         lay.addWidget(self.b_get_tex)
         row = QtWidgets.QHBoxLayout()
         row.addWidget(_lab("Name prefix"))
@@ -1245,14 +1247,18 @@ class SkinToolPanel(QtWidgets.QWidget):
 
     # -------------------------------------------------------------- texture tu OBJ
     def collect_obj_textures(self):
-        d = self.s.get("obj_dir", "")
-        objs = sorted((x for x in os.listdir(d) if x.lower().endswith(".obj")), key=natural_key) \
-            if d and os.path.isdir(d) else []
-        if not objs:
-            self.log("✘ Chua chon 'OBJ folder' (muc Asset -> Rig) hoac thu muc khong co file .obj")
+        """Lay texture skin tu thu muc 'Texture in' -> <thu muc>/Skin_Textures/Skin_Boy_1.png ...
+        Co .obj + .mtl trong thu muc: dung OBJ de biet texture nao cua skin nao (chinh xac nhat).
+        Khong co OBJ: doc ten file (Girl21_diff -> Girl_2), chi lay anh skin 2:1."""
+        d = self.s.get("tex_in", "")
+        if not d or not os.path.isdir(d):
+            self.log("✘ Chua chon 'Texture in'.")
             return
+        if os.path.basename(os.path.normpath(d)).lower() == "skin_textures":
+            d = os.path.dirname(os.path.normpath(d))          # dang o thu muc ket qua -> lay lai tu goc
         prefixes = self.prefixes()
-        found = {}
+        found = {}                                             # skin -> (texture, nguon)
+        objs = sorted((x for x in os.listdir(d) if x.lower().endswith(".obj")), key=natural_key)
         for f in objs:
             try:
                 for skin, tex in obj_skin_textures(os.path.join(d, f), prefixes).items():
@@ -1262,18 +1268,31 @@ class SkinToolPanel(QtWidgets.QWidget):
                     found[skin] = (tex, f)
             except Exception as e:
                 self.log("✘ %s: %s" % (f, e))
+        # anh chua duoc OBJ nao nhan -> doc theo ten file
+        taken = set(os.path.normcase(os.path.normpath(t)) for t, _ in found.values())
+        for f in sorted((x for x in os.listdir(d) if x.lower().endswith(IMG_EXT)), key=natural_key):
+            path = os.path.join(d, f)
+            if os.path.normcase(os.path.normpath(path)) in taken or not is_skin_texture(path, prefixes):
+                continue
+            g = gender_from_name(f)
+            n = skin_number_from_tex(f, g)
+            if n is None:
+                continue
+            skin = "%s_%d" % (g, n)
+            if skin not in found:
+                found[skin] = (path, "ten file")
         if not found:
-            self.log("✘ Khong tim thay texture than nao. Kiem tra: OBJ co file .mtl + anh di kem, "
-                     "va rig da dat ten Boy_1 / Girl_1 (plugin SkinPrep).")
+            self.log("✘ Khong tim thay texture skin nao trong %s (can anh 2:1 ten kieu Girl21_diff.png, "
+                     "hoac file .obj + .mtl di kem)." % d)
             return
         out = os.path.join(d, "Skin_Textures")
         os.makedirs(out, exist_ok=True)
         for skin in sorted(found, key=natural_key):
-            tex, f = found[skin]
+            tex, src = found[skin]
             ext = os.path.splitext(tex)[1].lower() or ".png"
             dst = os.path.join(out, "Skin_%s%s" % (skin, ext))
             shutil.copy2(tex, dst)
-            self.log("✔ %s  <-  %s  (%s)" % (os.path.basename(dst), os.path.basename(tex), f))
+            self.log("✔ %s  <-  %s  (%s)" % (os.path.basename(dst), os.path.basename(tex), src))
         self.e_tex_in.setText(out.replace("\\", "/"))   # -> set tex_in + refresh bang
         self.log("XONG: %d texture -> %s" % (len(found), out))
         self.sec_log.toggle_btn.setChecked(True)

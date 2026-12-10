@@ -1,6 +1,6 @@
 {
-  "version": "2.11.4",
-  "changelog": "Tab Skin: o Face go duoc ten texture face (goi y khop 1 phan)",
+  "version": "2.11.5",
+  "changelog": "Tab Skin: Get Skin Textures lay tu thu muc Texture in (OBJ+MTL neu co, khong thi theo ten file)",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
