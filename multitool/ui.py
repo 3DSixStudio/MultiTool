@@ -115,7 +115,6 @@ class MultiToolWindow(QtWidgets.QDialog):
         self.tabs.setIconSize(QtCore.QSize(12, 12))
         self.tabs.setUsesScrollButtons(False)
         self.tabs.addTab(scrolled(self._tab_model()), icons.get("tab_model"), "Model")
-        self.tabs.addTab(scrolled(self._tab_material()), icons.get("sec_mat"), "Material")
         self.tabs.addTab(scrolled(self._tab_rename()), icons.get("tab_rename"), "Rename")
         self.tabs.addTab(scrolled(self._tab_render()), icons.get("tab_render"), "Export")
         self.tabs.addTab(scrolled(self._tab_anim()), icons.get("tab_anim"), "Anim")
@@ -282,12 +281,15 @@ class MultiToolWindow(QtWidgets.QDialog):
         gl.addWidget(self.lbl_align)
         lay.addWidget(g)
 
+        lay.addWidget(self._section_material())
+
         lay.addStretch()
         return w
 
     # -- TAB: MATERIAL ----------------------------------------
-    def _tab_material(self):
-        w, lay = self._page()
+    def _section_material(self):
+        """Muc 'Material' trong tab Model, ben trong la cac muc con."""
+        outer, lay = section("Material", collapsed=False, icon="sec_mat", key="mat_outer")
 
         # Color Inspector
         g, gl = section("Color Inspector", collapsed=False, icon="sec_mat", key="matinfo")
@@ -381,8 +383,7 @@ class MultiToolWindow(QtWidgets.QDialog):
         gl.addWidget(self.b_opt_scene)
         lay.addWidget(g)
 
-        lay.addStretch()
-        return w
+        return outer
 
     # -- TAB: RENAME ------------------------------------------
     def _tab_rename(self):

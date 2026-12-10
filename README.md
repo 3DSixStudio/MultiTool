@@ -1,6 +1,6 @@
 # MultiTool Ultimate (Maya 2022 – 2026)
 
-Tool Maya gồm 6 tab: **Model**, **Material**, **Rename**, **Export**, **Anim**, **Skin**. Tool chạy được trên PySide2 (Maya 2022–2024) và PySide6 (Maya 2025–2026), và tự cập nhật từ GitHub.
+Tool Maya gồm 5 tab: **Model** (có mục Material), **Rename**, **Export**, **Anim**, **Skin**. Tool chạy được trên PySide2 (Maya 2022–2024) và PySide6 (Maya 2025–2026), và tự cập nhật từ GitHub.
 
 ## Cài đặt (chỉ 1 lệnh)
 
@@ -72,7 +72,7 @@ multitool/
   skin_texture_core.py xử lý ảnh (numpy) cho SkinTool
   shelf.py            nút trên shelf + icon riêng (resources/multitool_shelf.png)
   prefs.py            nhớ tab / section đóng mở / kích thước cửa sổ
-  ui.py               cửa sổ chính (6 tab: Model, Material, Rename, Export, Anim, Skin)
+  ui.py               cửa sổ chính (5 tab: Model, Rename, Export, Anim, Skin)
   updater.py          kiểm tra + tải bản mới
 tools/make_manifest.py
 ```

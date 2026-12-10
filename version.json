@@ -1,6 +1,6 @@
 {
-  "version": "2.9.1",
-  "changelog": "Tab Skin: chon mau da bang bang mau, Mode Skin Basic / Skin Outfits dung chung, group Skin_Boy_N / Skin_Girl_N, Calibration mo san",
+  "version": "2.9.2",
+  "changelog": "Material chuyen vao tab Model thanh 1 muc xo xuong (ben trong co cac muc con)",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
