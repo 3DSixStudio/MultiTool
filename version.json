@@ -1,6 +1,6 @@
 {
-  "version": "2.11.2",
-  "changelog": "Export: chon group Skin la chon het mesh / group con ben trong (+ FBX Include Children)",
+  "version": "2.11.3",
+  "changelog": "Tab Skin: bang texture chi hien texture skin (anh 2:1, khong phai phu kien); Girl21_diff -> Girl_2",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",

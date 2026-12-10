@@ -377,6 +377,38 @@ def obj_object_names(path):
 SKIN_TEX_RX = re.compile(r"(?i)^(?:skin_)?(boy|girl)_(\d+)(?![0-9])")
 
 
+# Texture Roblox dat theo phan than: Girl21_diff = skin Girl_2 (so cuoi = so thu tu part R6)
+BODY_TEX_RX = re.compile(r"(?i)^(boy|girl)_?(\d+)(\d)$")
+_TEX_SUFFIX_RX = re.compile(r"(?i)[_\-]?(diff|diffuse|d|tex|texture|color|col|albedo|basecolor)$")
+
+
+def tex_base(path):
+    """Ten anh bo duoi _diff / _tex ... (Girl21_diff.png -> Girl21)."""
+    return _TEX_SUFFIX_RX.sub("", os.path.splitext(os.path.basename(path))[0])
+
+
+def skin_number_from_tex(path, gender):
+    """So skin doc tu ten anh: Skin_Girl_3 -> 3, Girl21_diff -> 2. Khong doc duoc -> None."""
+    b = tex_base(path)
+    m = SKIN_TEX_RX.match(b)
+    if m and m.group(1).capitalize() == gender:
+        return int(m.group(2))
+    m = BODY_TEX_RX.match(b)
+    if m and m.group(1).capitalize() == gender:
+        return int(m.group(2))
+    return None
+
+
+def is_skin_texture(path, prefixes):
+    """Texture skin = anh chu nhat 2:1 (1024x512, 2048x1024 ...) va khong mang ten phu kien."""
+    acc, _, _ = classify_obj_nodes([tex_base(path)], prefixes)
+    if acc:
+        return False
+    size = QtGui.QImageReader(path).size()     # chi doc header, khong decode ca anh
+    w, h = size.width(), size.height()
+    return h > 0 and 1.9 <= float(w) / h <= 2.1
+
+
 def natural_key(t):
     return [int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)", t)]
 
@@ -843,6 +875,8 @@ class SkinToolPanel(QtWidgets.QWidget):
         self.table.setSelectionBehavior(sb.SelectRows)
         self.table.itemSelectionChanged.connect(self.update_preview)
         lay.addWidget(self.table)
+        self.lab_tex_count = label("", color="#888")
+        lay.addWidget(self.lab_tex_count)
 
         g = QtWidgets.QGridLayout()
         g.setSpacing(4)
@@ -995,8 +1029,14 @@ class SkinToolPanel(QtWidgets.QWidget):
 
     def refresh_table(self):
         d = self.s["tex_in"]
-        files = sorted((f for f in os.listdir(d) if f.lower().endswith(IMG_EXT)), key=natural_key) \
+        imgs = sorted((f for f in os.listdir(d) if f.lower().endswith(IMG_EXT)), key=natural_key) \
             if d and os.path.isdir(d) else []
+        prefixes = self.prefixes()
+        files = [f for f in imgs if is_skin_texture(os.path.join(d, f), prefixes)]
+        if hasattr(self, "lab_tex_count"):
+            hidden = len(imgs) - len(files)
+            self.lab_tex_count.setText("%d skin texture%s" % (
+                len(files), ("   (%d other images hidden: accessories / face / not 2:1)" % hidden) if hidden else ""))
         faces = ["(không dán)"] + self.faces()
         self.table.setRowCount(len(files))
         for r, f in enumerate(files):
@@ -1037,8 +1077,7 @@ class SkinToolPanel(QtWidgets.QWidget):
             if not w or not it or not src:
                 continue
             g = w.currentText()
-            m = SKIN_TEX_RX.match(os.path.splitext(src.text())[0])
-            n = int(m.group(2)) if m and m.group(1).capitalize() == g else None
+            n = skin_number_from_tex(src.text(), g)
             if n is not None:
                 used[g].add(n)
             rows.append((it, g, n))
