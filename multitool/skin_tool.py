@@ -1231,6 +1231,19 @@ class SkinToolPanel(QtWidgets.QWidget):
         if not out_dir:
             self.log("Chọn thư mục xuất trước.")
             return
+        same = lambda x, y: os.path.normcase(os.path.abspath(x)) == os.path.normcase(os.path.abspath(y))
+        if s["tex_in"] and same(out_dir, s["tex_in"]):
+            # Output trung Texture in -> ghi de anh goc (lan sau bi lam net / phong to them lan nua)
+            alt = os.path.join(s["tex_in"], "Processed")
+            yes = getattr(QtWidgets.QMessageBox, "StandardButton", QtWidgets.QMessageBox).Yes
+            if QtWidgets.QMessageBox.question(
+                    self, "Process Textures",
+                    "Output đang trùng thư mục Texture in → ảnh gốc sẽ bị ghi đè "
+                    "(lần sau bị làm nét x2 thêm lần nữa).\n\nXuất vào thư mục con:\n%s ?" % alt) != yes:
+                self.log("Đã huỷ: chọn thư mục Output khác Texture in.")
+                return
+            out_dir = alt
+            self.e_tex_out.setText(alt.replace("\\", "/"))
         os.makedirs(out_dir, exist_ok=True)
         up = None
         if s["upscale"]:

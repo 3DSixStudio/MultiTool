@@ -1,6 +1,6 @@
 {
-  "version": "2.11.6",
-  "changelog": "Tab Skin: popup bao xong khi Process Textures / Run Asset -> Rig",
+  "version": "2.11.7",
+  "changelog": "Tab Skin: Output trung Texture in -> hoi xuat vao thu muc con Processed (khong ghi de anh goc)",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
