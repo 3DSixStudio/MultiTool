@@ -163,15 +163,30 @@ def fn_file_nodes_of_meshes(shapes):
     return files
 
 
+def fn_hierarchy(node):
+    """Node + TOAN BO con chau ben trong (group con, mesh, shape), bo shape trung gian (Orig)."""
+    if not node or not cmds.objExists(node):
+        return []
+    out = cmds.ls(node, long=True) or []
+    for d in reversed(cmds.listRelatives(node, allDescendents=True, fullPath=True) or []):
+        try:
+            if cmds.attributeQuery("intermediateObject", node=d, exists=True) \
+                    and cmds.getAttr(d + ".intermediateObject"):
+                continue
+        except Exception:
+            pass
+        out.append(d)
+    return out
+
+
 def fn_collect_export_objects(skeleton, body, skin):
+    """Xuong (joint) + group Body + group Skin. Chon group nao la chon het moi thu ben trong no."""
     objs = []
     if skeleton and cmds.objExists(skeleton):
         objs.append(skeleton)
         objs += cmds.listRelatives(skeleton, allDescendents=True, type="joint", fullPath=True) or []
     for grp in (body, skin):
-        if grp and cmds.objExists(grp):
-            objs.append(grp)
-            objs += cmds.listRelatives(grp, allDescendents=True, type="transform", fullPath=True) or []
+        objs += fn_hierarchy(grp)
     seen, out = set(), []
     for o in objs:
         if o not in seen:
@@ -333,6 +348,7 @@ def fn_set_fbx_options(st, clip):
         _fbx("FBXExportBakeComplexStart -v %d" % s)
         _fbx("FBXExportBakeComplexEnd -v %d" % e)
         _fbx("FBXExportBakeComplexStep -v 1")
+    _fbx("FBXExportIncludeChildren -v true")     # group duoc chon -> xuat ca con ben trong
     _fbx("FBXExportSplitAnimationIntoTakes -c")
     _fbx('FBXExportSplitAnimationIntoTakes -v "%s" %d %d' % (clip["name"], s, e))
     _fbx("FBXExportDeleteOriginalTakeOnSplitAnimation -v true")

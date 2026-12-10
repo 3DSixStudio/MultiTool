@@ -1,6 +1,6 @@
 {
-  "version": "2.11.1",
-  "changelog": "Asset -> Rig / Preview: asset dung chung texture voi than duoc gan material than rig (khong bi 2 material)",
+  "version": "2.11.2",
+  "changelog": "Export: chon group Skin la chon het mesh / group con ben trong (+ FBX Include Children)",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",

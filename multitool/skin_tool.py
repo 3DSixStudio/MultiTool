@@ -585,10 +585,11 @@ def clean_cgab_callback():
 def export_fbx(node, path):
     if not cmds.pluginInfo("fbxmaya", q=True, loaded=True):
         cmds.loadPlugin("fbxmaya", quiet=True)
-    cmds.select(node, r=True)
+    cmds.select(node, r=True, hierarchy=True)      # group -> chon het mesh / group con ben trong
     mel.eval("FBXResetExport")
     mel.eval("FBXExportSmoothingGroups -v true")
     mel.eval("FBXExportInputConnections -v false")
+    mel.eval("FBXExportIncludeChildren -v true")
     mel.eval('FBXExport -f "%s" -s' % path.replace("\\", "/"))
 
 
