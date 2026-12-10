@@ -1050,8 +1050,7 @@ class SkinToolPanel(QtWidgets.QWidget):
             m.addItem("Outfits", "TH2")
             m.setCurrentIndex(max(0, m.findData(self.s["mode"])))
             self.table.setCellWidget(r, 2, m)
-            fc = QtWidgets.QComboBox()
-            fc.addItems(faces)
+            fc = self._face_combo(faces)
             if len(faces) > 1:
                 fc.setCurrentIndex(1 + r % (len(faces) - 1))
             fc.currentIndexChanged.connect(self.update_preview)
@@ -1114,12 +1113,68 @@ class SkinToolPanel(QtWidgets.QWidget):
             cb = self.table.cellWidget(r, 2)
             cb.setCurrentIndex(max(0, cb.findData(self.s["mode"])))
 
+    def _face_combo(self, faces):
+        """O Face: chon trong danh sach HOAC go ten file face (goi y khop 1 phan, khong phan biet hoa thuong)."""
+        fc = QtWidgets.QComboBox()
+        fc.addItems(faces)
+        fc.setEditable(True)
+        pol = getattr(QtWidgets.QComboBox, "InsertPolicy", QtWidgets.QComboBox)
+        fc.setInsertPolicy(pol.NoInsert)
+        comp = fc.completer()
+        if comp is not None:
+            comp.setFilterMode(QtCore.Qt.MatchFlag.MatchContains)
+            comp.setCaseSensitivity(QtCore.Qt.CaseSensitivity.CaseInsensitive)
+            mode = getattr(QtWidgets.QCompleter, "CompletionMode", QtWidgets.QCompleter)
+            comp.setCompletionMode(mode.PopupCompletion)
+        fc.setToolTip("Go ten texture face (vd: 16 hoac 16_diff.png) hoac chon trong danh sach")
+        le = fc.lineEdit()
+        le.editingFinished.connect(lambda c=fc: self._on_face_typed(c))
+        return fc
+
+    def _resolve_face(self, text, items):
+        """Ten go vao -> ten file face trong danh sach (None neu khong doan duoc)."""
+        t = (text or "").strip()
+        if not t or t.startswith("("):
+            return None
+        low = [i.lower() for i in items]
+        tl = t.lower()
+        if tl in low:                                        # dung ten
+            return items[low.index(tl)]
+        same_stem = [i for i in items if os.path.splitext(i)[0].lower() == tl]
+        if len(same_stem) == 1:                              # go thieu duoi .png
+            return same_stem[0]
+        starts = [i for i in items if i.lower().startswith(tl)]
+        if len(starts) == 1:                                 # go dau ten: 16 -> 16_diff.png
+            return starts[0]
+        has = [i for i in items if tl in i.lower()]
+        if len(has) == 1:
+            return has[0]
+        return None
+
+    def _on_face_typed(self, fc):
+        items = [fc.itemText(i) for i in range(fc.count())]
+        text = fc.currentText()
+        if text.strip().startswith("(") or not text.strip():
+            fc.setCurrentIndex(0)
+            return
+        name = self._resolve_face(text, items[1:])
+        if name:
+            fc.setCurrentIndex(items.index(name))
+            fc.setEditText(name)
+        else:
+            self.log("⚠ Face '%s' khong co trong thu muc face (hoac khop nhieu file) - giu face cu" % text)
+            idx = fc.currentIndex()
+            fc.setEditText(fc.itemText(idx if idx >= 0 else 0))
+        self.update_preview()
+
     def row_job(self, r):
         f = self.table.item(r, 0).text()
         g = self.table.cellWidget(r, 1).currentText()
         mode = self.table.cellWidget(r, 2).currentData() or self.s["mode"]
-        fc = self.table.cellWidget(r, 3).currentText()
-        face = os.path.join(self.s["face_dir"], fc) if not fc.startswith("(") else None
+        cb = self.table.cellWidget(r, 3)
+        items = [cb.itemText(i) for i in range(1, cb.count())]
+        fc = self._resolve_face(cb.currentText(), items)
+        face = os.path.join(self.s["face_dir"], fc) if fc else None
         return f, g, mode, face
 
     def process_one(self, path, gender, mode, face_path, upscale):

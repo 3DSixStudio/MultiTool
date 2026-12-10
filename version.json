@@ -1,6 +1,6 @@
 {
-  "version": "2.11.3",
-  "changelog": "Tab Skin: bang texture chi hien texture skin (anh 2:1, khong phai phu kien); Girl21_diff -> Girl_2",
+  "version": "2.11.4",
+  "changelog": "Tab Skin: o Face go duoc ten texture face (goi y khop 1 phan)",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
