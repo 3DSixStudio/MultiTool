@@ -470,6 +470,66 @@ def apply_preview_texture(meshes, tex_path):
     return "tao material moi"
 
 
+def _node_sgs(node):
+    shapes = cmds.listRelatives(node, s=True, f=True, ni=True) or []
+    return list(dict.fromkeys(cmds.listConnections(shapes, type="shadingEngine") or [])) if shapes else []
+
+
+def _sg_textures(sg):
+    out = set()
+    for mat in cmds.listConnections(sg + ".surfaceShader", s=True, d=False) or []:
+        for fn in cmds.ls(cmds.listHistory(mat) or [], type="file") or []:
+            p = cmds.getAttr(fn + ".fileTextureName") or ""
+            if p:
+                out.add(os.path.normcase(os.path.normpath(p)))
+    return out
+
+
+def body_signature(body_nodes):
+    """(shadingEngine, texture) cua than Roblox 1 skin - de nhan ra asset dung chung texture voi than."""
+    sgs, texs = set(), set()
+    for n in body_nodes:
+        if not cmds.objExists(n):
+            continue
+        for sg in _node_sgs(n):
+            sgs.add(sg)
+            texs |= _sg_textures(sg)
+    return sgs, texs
+
+
+def rig_body_sg():
+    """shadingEngine cua than rig: uu tien cai co texture, roi cai duoc nhieu mesh than dung nhat."""
+    count = {}
+    for m in rig_body_meshes():
+        for sg in _node_sgs(m):
+            count[sg] = count.get(sg, 0) + 1
+    if not count:
+        return None
+    return max(count, key=lambda sg: (bool(_sg_textures(sg)), count[sg]))
+
+
+def use_body_material(asset, signature, target_sg):
+    """Asset dung chung texture voi than -> gan material than rig (chi phan mat dung texture do).
+    Tra ve so shadingEngine da thay."""
+    if not target_sg or not cmds.objExists(asset):
+        return 0
+    sig_sgs, sig_tex = signature
+    shapes = cmds.listRelatives(asset, s=True, f=True, ni=True) or []
+    names = set(x.split("|")[-1] for x in [asset] + shapes)
+    done = 0
+    for sg in _node_sgs(asset):
+        if sg == target_sg:
+            continue
+        if sg not in sig_sgs and not (_sg_textures(sg) & sig_tex):
+            continue
+        members = [mem for mem in (cmds.sets(sg, q=True) or [])
+                   if mem.split(".")[0].split("|")[-1] in names]
+        if members:
+            cmds.sets(members, e=True, forceElement=target_sg)
+            done += 1
+    return done
+
+
 def show_textures_in_viewport():
     for p in cmds.getPanel(type="modelPanel") or []:
         try:
@@ -1215,6 +1275,8 @@ class SkinToolPanel(QtWidgets.QWidget):
                     cmds.delete(nd)
             raise RuntimeError("khong thay than Roblox (Head/Torso) cua %s trong OBJ" % skin)
         ha, ba, th, hh, torso, head = res
+        body_sig = body_signature(body.get(skin, []))
+        body_sg = rig_body_sg()
         cal = self.s.get("calib", {}).get(g)
         if not cal:
             cal = auto_calib(th, hh)
@@ -1230,6 +1292,8 @@ class SkinToolPanel(QtWidgets.QWidget):
             child = cmds.parent(child, grp)[0]
             cmds.delete(tmp)
             child = cmds.rename(child, prefix + final_name(pre, skin, idx))
+            if use_body_material(child, body_sig, body_sg):
+                self.log("  %s: dung chung texture voi than -> material than rig" % child)
             used.add(cmds.ls(child, l=True)[0])
         for nd in nodes:            # xoa than Roblox + skin khac
             if cmds.objExists(nd) and cmds.ls(nd, l=True)[0] not in used:
@@ -1436,6 +1500,8 @@ class SkinToolPanel(QtWidgets.QWidget):
     def place_skin(self, skin, g, items, body_nodes, pmap, hp, used):
         """Đặt phụ kiện của 1 skin lên rig đang mở. Trả về số asset."""
         s = self.s
+        body_sig = body_signature(body_nodes)
+        body_sg = rig_body_sg()
         res = anchors_for_skin(body_nodes)
         if not res:
             raise RuntimeError("không thấy thân Roblox (Head/Torso) làm mốc")
@@ -1486,6 +1552,8 @@ class SkinToolPanel(QtWidgets.QWidget):
             if cmds.objExists("|" + final):
                 self.log("  ⚠ trùng tên %s - Maya sẽ thêm số" % final)
             child = cmds.rename(child, ":" + final)
+            if use_body_material(child, body_sig, body_sg):
+                self.log("  %s: dùng chung texture với thân → material thân rig (%s)" % (child, body_sg))
             if s["export_fbx"]:
                 export_fbx(child, os.path.join(fbx_dir, child + ".fbx"))
             if grp_skin:

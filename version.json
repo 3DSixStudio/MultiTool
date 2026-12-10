@@ -1,6 +1,6 @@
 {
-  "version": "2.11.0",
-  "changelog": "Tab Skin: Get Textures from OBJ - tu doc .obj/.mtl, chep texture than cua tung skin thanh Skin_Boy_1.png ...",
+  "version": "2.11.1",
+  "changelog": "Asset -> Rig / Preview: asset dung chung texture voi than duoc gan material than rig (khong bi 2 material)",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",
