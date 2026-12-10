@@ -1,6 +1,6 @@
 {
-  "version": "2.11.5",
-  "changelog": "Tab Skin: Get Skin Textures lay tu thu muc Texture in (OBJ+MTL neu co, khong thi theo ten file)",
+  "version": "2.11.6",
+  "changelog": "Tab Skin: popup bao xong khi Process Textures / Run Asset -> Rig",
   "files": [
     "multitool/__init__.py",
     "multitool/align.py",

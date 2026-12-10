@@ -764,9 +764,20 @@ class SkinToolPanel(QtWidgets.QWidget):
 
     # ------------------------------------------------------------- misc
     def log(self, msg):
+        if msg.lstrip().startswith("✘"):
+            self._errs = getattr(self, "_errs", 0) + 1
         self.logbox.appendPlainText(msg)
         print("[SkinTool] " + msg)
         QtWidgets.QApplication.processEvents()
+
+    def _done_popup(self, title, text, errs=0):
+        """Popup ngan bao xong (co loi -> canh bao, xem Log)."""
+        if errs:
+            text += "\n%d lỗi - xem Log." % errs
+            self.sec_log.toggle_btn.setChecked(True)
+            QtWidgets.QMessageBox.warning(self, title, text)
+        else:
+            QtWidgets.QMessageBox.information(self, title, text)
 
     def set(self, key, val):
         self.s[key] = val
@@ -1244,6 +1255,7 @@ class SkinToolPanel(QtWidgets.QWidget):
                 self.log("✘ %s: %s" % (f, e))
             self.progress.setValue(r + 1)
         self.log("XONG texture: %d/%d file -> %s" % (ok, n, out_dir))
+        self._done_popup("Process Textures", "Xong %d/%d texture.\n→ %s" % (ok, n, out_dir), n - ok)
 
     # -------------------------------------------------------------- texture tu OBJ
     def collect_obj_textures(self):
@@ -1530,6 +1542,8 @@ class SkinToolPanel(QtWidgets.QWidget):
 
     # -------------------------------------------------------------- batch
     def run_rig(self):
+        self._errs = 0
+        grand = 0
         s = self.s
         objs = sorted(f for f in os.listdir(s["obj_dir"]) if f.lower().endswith(".obj")) if os.path.isdir(s["obj_dir"]) else []
         if not objs:
@@ -1562,6 +1576,7 @@ class SkinToolPanel(QtWidgets.QWidget):
                 jobs.append((f, skin, "Girl" if skin.lower().startswith("girl") else "Boy"))
         if not jobs:
             self.log("XONG Asset → Rig: 0 skin")
+            self._done_popup("Asset → Rig", "Không có skin nào để chạy.", self._errs)
             return
         self.progress.setRange(0, len(jobs))
         done = 0
@@ -1603,6 +1618,7 @@ class SkinToolPanel(QtWidgets.QWidget):
                         cmds.namespace(removeNamespace=ns, mergeNamespaceWithRoot=True)
                     except Exception:
                         pass
+            grand += total
             if s["save_check"]:
                 os.makedirs(s["fbx_out"], exist_ok=True)
                 path = os.path.join(s["fbx_out"], "%s.ma" % g).replace("\\", "/")
@@ -1610,6 +1626,12 @@ class SkinToolPanel(QtWidgets.QWidget):
                 cmds.file(save=True, type="mayaAscii", force=True)
                 self.log("[Saved] %s: %d asset → %s" % (g, total, path))
         self.log("XONG Asset → Rig: %d skin" % len(jobs))
+        msg = "Xong %d skin, %d asset." % (len(jobs), grand)
+        if s["export_fbx"]:
+            msg += "\nFBX → %s" % s["fbx_out"]
+        if s["save_check"]:
+            msg += "\nĐã lưu Boy.ma / Girl.ma"
+        self._done_popup("Asset → Rig", msg, self._errs)
 
     def place_skin(self, skin, g, items, body_nodes, pmap, hp, used):
         """Đặt phụ kiện của 1 skin lên rig đang mở. Trả về số asset."""
