@@ -505,6 +505,36 @@ class SkinToolPanel(QtWidgets.QWidget):
         self.logbox.setStyleSheet("font-family:Consolas,monospace;font-size:11px;")
         self.progress = QtWidgets.QProgressBar()
 
+        # Che do: chon 1 lan o day, ap dung cho ca Texture va Asset -> Rig
+        mode_box = QtWidgets.QFrame()
+        mode_box.setObjectName("skinModeBox")
+        mode_box.setStyleSheet("QFrame#skinModeBox { background: #333a44; border: 1px solid #4a5a6e;"
+                               " border-radius: 4px; }"
+                               "QRadioButton { background: transparent; font-weight: bold; }"
+                               "QLabel { background: transparent; }")
+        ml = QtWidgets.QVBoxLayout(mode_box)
+        ml.setContentsMargins(8, 6, 8, 6)
+        ml.setSpacing(3)
+        mr = QtWidgets.QHBoxLayout()
+        self.rb_basic = QtWidgets.QRadioButton("Skin Basic")
+        self.rb_outfits = QtWidgets.QRadioButton("Skin Outfits")
+        self.rb_basic.setToolTip("Texture: to mau da o mat\nAsset -> Rig: moi skin 1 group Skin_Boy_1, Skin_Girl_1 ...")
+        self.rb_outfits.setToolTip("Texture: xoa het mau da\nAsset -> Rig: asset de ngoai, khong group")
+        (self.rb_basic if self.s.get("mode", "TH1") == "TH1" else self.rb_outfits).setChecked(True)
+        self.rb_basic.toggled.connect(self._set_mode)
+        mr.addWidget(QtWidgets.QLabel("Mode :"))
+        mr.addWidget(self.rb_basic)
+        mr.addWidget(self.rb_outfits)
+        mr.addStretch()
+        ml.addLayout(mr)
+        self.lab_mode = QtWidgets.QLabel()
+        self.lab_mode.setStyleSheet("color: #9aa8b8; font-style: italic;")
+        self.lab_mode.setWordWrap(True)
+        ml.addWidget(self.lab_mode)
+        lay.addWidget(mode_box)
+        # dong bo asset_mode voi mode (ban cu luu rieng 2 gia tri)
+        self.s["asset_mode"] = "Skin" if self.s.get("mode", "TH1") == "TH1" else "Outfits"
+
         from .widgets import section
         g, gl = section("Texture", collapsed=False, icon="sec_mat", key="skin_tex")
         self.build_texture(gl)
@@ -514,6 +544,8 @@ class SkinToolPanel(QtWidgets.QWidget):
         lay.addWidget(g)
 
         lay.addWidget(self.progress)
+        self._update_mode_hint()
+        self.rb_basic.toggled.connect(self._update_mode_hint)
         self.sec_log, ll = _sub("Log", "skin_log", collapsed=True)
         ll.addWidget(self.logbox)
         lay.addWidget(self.sec_log)
@@ -542,29 +574,19 @@ class SkinToolPanel(QtWidgets.QWidget):
         row.addWidget(self.e_tex_prefix, 1)
         lay.addLayout(row)
 
-        # mode mac dinh
-        self.rb1 = QtWidgets.QRadioButton("TH1 - normal skin (fill face cell with skin color)")
-        self.rb2 = QtWidgets.QRadioButton("TH2 - Outfits game (erase all skin color)")
-        (self.rb1 if s["mode"] == "TH1" else self.rb2).setChecked(True)
-        self.rb1.toggled.connect(lambda on: self.set("mode", "TH1" if on else "TH2"))
-        lay.addWidget(self.rb1)
-        lay.addWidget(self.rb2)
 
-        # mau da + dung sai
+        # mau da: bam de mo bang pick mau
         row = QtWidgets.QHBoxLayout()
-        row.setSpacing(3)
-        row.addWidget(_lab("Skin RGB"))
-        self.sk = []
-        self._sk_swatch = QtWidgets.QLabel()
-        self._sk_swatch.setFixedSize(22, 22)
-        for i in range(3):
-            sp = QtWidgets.QSpinBox()
-            sp.setRange(0, 255)
-            sp.setValue(s["skin"][i])
-            sp.valueChanged.connect(self._on_skin_color)
-            self.sk.append(sp)
-            row.addWidget(sp, 1)
-        row.addWidget(self._sk_swatch)
+        row.setSpacing(4)
+        row.addWidget(_lab("Skin color"))
+        self.b_skin_color = QtWidgets.QPushButton()
+        self.b_skin_color.setFixedHeight(26)
+        self.b_skin_color.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+        self.b_skin_color.setToolTip("Bam de chon mau da khac")
+        self.b_skin_color.clicked.connect(self._pick_skin_color)
+        row.addWidget(self.b_skin_color, 1)
+        row.addWidget(_b("", self._reset_skin_color, h=26, w=30, icon="refresh",
+                         tip="Tra ve mau da mac dinh (255, 204, 153)"))
         lay.addLayout(row)
         self._paint_swatch()
         row = QtWidgets.QHBoxLayout()
@@ -620,7 +642,7 @@ class SkinToolPanel(QtWidgets.QWidget):
 
         # bang file
         self.table = QtWidgets.QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(["Texture", "Gender", "TH", "Face", "Output"])
+        self.table.setHorizontalHeaderLabels(["Texture", "Gender", "Type", "Face", "Output"])
         hv = QtWidgets.QHeaderView
         rm = getattr(hv, "ResizeMode", hv)
         hh = self.table.horizontalHeader()
@@ -639,7 +661,7 @@ class SkinToolPanel(QtWidgets.QWidget):
         g = QtWidgets.QGridLayout()
         g.setSpacing(4)
         g.addWidget(_b("Refresh", self.refresh_table, h=26, icon="refresh"), 0, 0)
-        g.addWidget(_b("Reset TH", self.reset_modes, h=26, tip="TH cua moi dong = mac dinh"), 0, 1)
+        g.addWidget(_b("Reset Type", self.reset_modes, h=26, tip="Loai cua moi dong = Mode o tren"), 0, 1)
         g.addWidget(_b("Faces in order", lambda: self.assign_faces("order"), h=26), 1, 0)
         g.addWidget(_b("Random faces", lambda: self.assign_faces("random"), h=26), 1, 1)
         g.addWidget(_b("All use face of selected row", lambda: self.assign_faces("same"), h=26), 2, 0, 1, 2)
@@ -655,14 +677,41 @@ class SkinToolPanel(QtWidgets.QWidget):
         lay.addWidget(self.b_process)
         self.refresh_table()
 
-    def _on_skin_color(self, *_):
-        self.set("skin", [b.value() for b in self.sk])
-        self._paint_swatch()
-
     def _paint_swatch(self):
-        r, g, b = [x.value() for x in self.sk]
-        self._sk_swatch.setStyleSheet("background: rgb(%d,%d,%d); border:1px solid #888; border-radius:3px;"
-                                      % (r, g, b))
+        r, g, b = [int(v) for v in self.s["skin"]]
+        dark = (r * 0.299 + g * 0.587 + b * 0.114) > 140
+        self.b_skin_color.setText("RGB  %d, %d, %d" % (r, g, b))
+        self.b_skin_color.setStyleSheet(
+            "QPushButton { background: rgb(%d,%d,%d); color: %s; font-weight: bold;"
+            " border: 1px solid #888; border-radius: 4px; }"
+            "QPushButton:hover { border: 1px solid #fff; }" % (r, g, b, "#222" if dark else "#eee"))
+
+    def _pick_skin_color(self):
+        cur = QtGui.QColor(*[int(v) for v in self.s["skin"]])
+        c = QtWidgets.QColorDialog.getColor(cur, self, "Skin color")
+        if c.isValid():
+            self.set("skin", [c.red(), c.green(), c.blue()])
+            self._paint_swatch()
+            self.update_preview()
+
+    def _reset_skin_color(self):
+        self.set("skin", list(DEFAULTS["skin"]))
+        self._paint_swatch()
+        self.update_preview()
+
+    # ---- che do chung cho ca Texture va Asset -> Rig
+    def _update_mode_hint(self, *_):
+        if self.rb_basic.isChecked():
+            self.lab_mode.setText("Texture: fill face cell with skin color\nRig: each skin -> group Skin_Boy_1, Skin_Girl_1 ...")
+        else:
+            self.lab_mode.setText("Texture: erase all skin color\nRig: assets outside, no group")
+
+    def _set_mode(self, basic):
+        self.s["mode"] = "TH1" if basic else "TH2"
+        self.s["asset_mode"] = "Skin" if basic else "Outfits"
+        save_settings(self.s)
+        if hasattr(self, "table"):
+            self.reset_modes()
 
     # ============================================================= ASSET -> RIG
     def build_rig(self, lay):
@@ -689,7 +738,7 @@ class SkinToolPanel(QtWidgets.QWidget):
         lay.addWidget(sec)
 
         # can chinh (thu gon)
-        sec, bl = _sub("Calibration  (once per rig)", "skin_calib")
+        sec, bl = _sub("Calibration  (once per rig)", "skin_calib_v2", collapsed=False)
         bl.addWidget(label("1. Choose gender -> Open, pick a sample OBJ.\n"
                            "2. Move / rotate Y / scale uniformly ALIGN_HEAD and ALIGN_BODY to fit the rig.\n"
                            "3. Save.", italic=True))
@@ -708,12 +757,6 @@ class SkinToolPanel(QtWidgets.QWidget):
         lay.addWidget(sec)
         self.update_calib_label()
 
-        self.rb_skin = QtWidgets.QRadioButton("Skin  (one group per skin: Boy_1, Girl_1 ...)")
-        self.rb_outfit = QtWidgets.QRadioButton("Outfits  (assets outside, no group)")
-        (self.rb_skin if s["asset_mode"] == "Skin" else self.rb_outfit).setChecked(True)
-        self.rb_skin.toggled.connect(lambda on: self.set("asset_mode", "Skin" if on else "Outfits"))
-        lay.addWidget(self.rb_skin)
-        lay.addWidget(self.rb_outfit)
         row = QtWidgets.QHBoxLayout()
         row.addWidget(_lab("Asset prefix"))
         self.e_asset_prefix = QtWidgets.QLineEdit(s["asset_prefix"])
@@ -772,8 +815,9 @@ class SkinToolPanel(QtWidgets.QWidget):
             g.setCurrentText(gender_from_name(f))
             self.table.setCellWidget(r, 1, g)
             m = QtWidgets.QComboBox()
-            m.addItems(["TH1", "TH2"])
-            m.setCurrentText(self.s["mode"])
+            m.addItem("Basic", "TH1")
+            m.addItem("Outfits", "TH2")
+            m.setCurrentIndex(max(0, m.findData(self.s["mode"])))
             self.table.setCellWidget(r, 2, m)
             fc = QtWidgets.QComboBox()
             fc.addItems(faces)
@@ -823,12 +867,13 @@ class SkinToolPanel(QtWidgets.QWidget):
 
     def reset_modes(self):
         for r in range(self.table.rowCount()):
-            self.table.cellWidget(r, 2).setCurrentText(self.s["mode"])
+            cb = self.table.cellWidget(r, 2)
+            cb.setCurrentIndex(max(0, cb.findData(self.s["mode"])))
 
     def row_job(self, r):
         f = self.table.item(r, 0).text()
         g = self.table.cellWidget(r, 1).currentText()
-        mode = self.table.cellWidget(r, 2).currentText()
+        mode = self.table.cellWidget(r, 2).currentData() or self.s["mode"]
         fc = self.table.cellWidget(r, 3).currentText()
         face = os.path.join(self.s["face_dir"], fc) if not fc.startswith("(") else None
         return f, g, mode, face
@@ -898,95 +943,6 @@ class SkinToolPanel(QtWidgets.QWidget):
                 self.log("✘ %s: %s" % (f, e))
             self.progress.setValue(r + 1)
         self.log("XONG texture: %d/%d file -> %s" % (ok, n, out_dir))
-
-    # ============================================================= TAB 2
-    def build_rig_tab(self):
-        w = QtWidgets.QWidget()
-        lay = QtWidgets.QVBoxLayout(w)
-        s = self.s
-        self.e_obj = path_row(lay, "Thư mục OBJ", s["obj_dir"], lambda v: self.set("obj_dir", v))
-        self.e_fbx = path_row(lay, "Thư mục xuất FBX", s["fbx_out"], lambda v: self.set("fbx_out", v))
-        self.e_rb = path_row(lay, "Rig Boy (.ma)", s["rig_Boy"], lambda v: self.set("rig_Boy", v), folder=False)
-        self.e_rg = path_row(lay, "Rig Girl (.ma)", s["rig_Girl"], lambda v: self.set("rig_Girl", v), folder=False)
-
-        box = QtWidgets.QGroupBox("Tiền tố = xương đặt pivot   (Wrist = tự chọn Wrist_L / Wrist_R)")
-        bl = QtWidgets.QVBoxLayout(box)
-        self.t_map = QtWidgets.QPlainTextEdit(s["pivot_map"])
-        self.t_map.setMaximumHeight(120)
-        self.t_map.textChanged.connect(lambda: self.set("pivot_map", self.t_map.toPlainText()))
-        bl.addWidget(self.t_map)
-        row = QtWidgets.QHBoxLayout()
-        row.addWidget(QtWidgets.QLabel("Tiền tố căn theo ĐẦU (còn lại căn theo THÂN):"))
-        self.e_headpre = QtWidgets.QLineEdit(s["head_prefixes"])
-        self.e_headpre.textChanged.connect(lambda v: self.set("head_prefixes", v))
-        row.addWidget(self.e_headpre)
-        bl.addLayout(row)
-        lay.addWidget(box)
-
-        box = QtWidgets.QGroupBox("Căn chỉnh (làm 1 lần cho mỗi rig, sau đó dùng lại mãi)")
-        bl = QtWidgets.QVBoxLayout(box)
-        bl.addWidget(QtWidgets.QLabel(
-            "B1: chọn giới tính + 1 file OBJ mẫu → bấm 'Mở để căn chỉnh'.\n"
-            "B2: trong viewport, chỉ di chuyển / xoay Y / scale ĐỀU 2 group ALIGN_HEAD và ALIGN_BODY cho khớp rig.\n"
-            "B3: bấm 'Lưu căn chỉnh'."))
-        row = QtWidgets.QHBoxLayout()
-        self.cmb_cal_g = QtWidgets.QComboBox()
-        self.cmb_cal_g.addItems(["Boy", "Girl"])
-        row.addWidget(self.cmb_cal_g)
-        b = QtWidgets.QPushButton("Mở để căn chỉnh")
-        b.clicked.connect(self.calib_open)
-        row.addWidget(b)
-        b = QtWidgets.QPushButton("Lưu căn chỉnh")
-        b.clicked.connect(self.calib_save)
-        row.addWidget(b)
-        b = QtWidgets.QPushButton("Xoá căn chỉnh")
-        b.clicked.connect(self.calib_clear)
-        row.addWidget(b)
-        self.lab_cal = QtWidgets.QLabel()
-        row.addWidget(self.lab_cal, 1)
-        bl.addLayout(row)
-        lay.addWidget(box)
-        self.update_calib_label()
-
-        row = QtWidgets.QHBoxLayout()
-        row.addWidget(QtWidgets.QLabel("Loại:"))
-        self.rb_skin = QtWidgets.QRadioButton("Skin (mỗi skin 1 group Boy_1, Girl_1...)")
-        self.rb_outfit = QtWidgets.QRadioButton("Outfits (tất cả asset để ngoài, không group)")
-        (self.rb_skin if s["asset_mode"] == "Skin" else self.rb_outfit).setChecked(True)
-        self.rb_skin.toggled.connect(lambda on: self.set("asset_mode", "Skin" if on else "Outfits"))
-        row.addWidget(self.rb_skin)
-        row.addWidget(self.rb_outfit)
-        row.addStretch()
-        lay.addLayout(row)
-        row = QtWidgets.QHBoxLayout()
-        lab = QtWidgets.QLabel("Tiền tố tên asset")
-        lab.setMinimumWidth(130)
-        row.addWidget(lab)
-        self.e_asset_prefix = QtWidgets.QLineEdit(s["asset_prefix"])
-        self.e_asset_prefix.setPlaceholderText("để trống = Hair_Boy_1, Head_Boy_1_2 ...")
-        self.e_asset_prefix.textChanged.connect(lambda v: self.set("asset_prefix", v))
-        row.addWidget(self.e_asset_prefix, 1)
-        lay.addLayout(row)
-        lay.addWidget(QtWidgets.QLabel("Mỗi asset: Freeze Transform → Merge Vertices (0.01) → Quadrangulate (30°) → Delete History → pivot theo xương"))
-        self.cb_check = QtWidgets.QCheckBox("Lưu file .ma gộp: tất cả Boy vào Boy.ma, tất cả Girl vào Girl.ma (kèm rig)")
-        self.cb_check.setChecked(s["save_check"])
-        self.cb_check.toggled.connect(lambda v: self.set("save_check", v))
-        lay.addWidget(self.cb_check)
-        self.cb_fbx = QtWidgets.QCheckBox("Export FBX riêng từng asset")
-        self.cb_fbx.setChecked(s["export_fbx"])
-        self.cb_fbx.toggled.connect(lambda v: self.set("export_fbx", v))
-        lay.addWidget(self.cb_fbx)
-        lay.addStretch()
-
-        b = QtWidgets.QPushButton("Freeze + Merge + Quad + Delete History cho vật đang chọn (thử tay)")
-        b.clicked.connect(self.quad_selected)
-        lay.addWidget(b)
-
-        b = QtWidgets.QPushButton("▶ CHẠY: OBJ → đặt lên rig → pivot → export FBX")
-        b.setStyleSheet("font-weight:bold; padding:6px;")
-        b.clicked.connect(self.run_rig)
-        lay.addWidget(b)
-        return w
 
     def quad_selected(self):
         sel = cmds.ls(sl=True, type="transform", l=True) or []
@@ -1200,10 +1156,11 @@ class SkinToolPanel(QtWidgets.QWidget):
         if mode == "Skin":
             grp_skin = self._skin_groups.get(skin)
             if not grp_skin or not cmds.objExists(grp_skin):
-                grp_skin = cmds.ls(cmds.group(em=True, w=True, n=":" + skin), l=True)[0]
+                grp_name = skin if skin.startswith("Skin_") else "Skin_" + skin   # Skin_Boy_1, Skin_Girl_1
+                grp_skin = cmds.ls(cmds.group(em=True, w=True, n=":" + grp_name), l=True)[0]
                 self._skin_groups[skin] = grp_skin
-                if short(grp_skin) != skin:
-                    self.log("  ⚠ tên %s đã có trong file rig → group đặt là %s" % (skin, short(grp_skin)))
+                if short(grp_skin) != grp_name:
+                    self.log("  ⚠ tên %s đã có trong file rig → group đặt là %s" % (grp_name, short(grp_skin)))
         root_x = (joint_pos("Root_M") or [0, 0, 0])[0]
         for n, pre, idx in items:
             final = prefix + final_name(pre, skin, idx)
